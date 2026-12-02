@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType Condition="'$(IsAndroidApp)' != 'true'">WinExe</OutputType>
     <OutputType Condition="'$(IsAndroidApp)' == 'true'">Library</OutputType>
+    <RuntimeIdentifiers Condition="'$(IsAndroidApp)' == 'true'">android-arm64;android-x64</RuntimeIdentifiers>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>

@@ -12,8 +12,13 @@ echo "Building Android APK Package (v$VERSION)..."
 echo "Project path: $PROJECT_PATH"
 echo "Target dist dir: $DIST_DIR"
 
+dotnet restore "$PROJECT_PATH" \
+  -p:IsAndroidApp=true
+
 dotnet publish "$PROJECT_PATH" \
   -c Release \
+  --no-restore \
+  -p:IsAndroidApp=true \
   -p:AndroidPackageFormat=apk \
   -p:ApplicationVersion=1 \
   -p:ApplicationDisplayVersion="$VERSION"
