@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <title>Quell — Modern Cross-Platform Database Client & SQL IDE</title>
+  <meta name="description" content="Download Quell: a fast, modern, cross-platform database client and SQL IDE with interactive ER diagrams, Excel import mapping, dry run validation, transaction-safe execution, and multi-database support." />
+  <link rel="icon" type="image/png" href="./assets/quell-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="Quell Home">
+        <img src="./assets/quell-icon.png" alt="Quell Logo" class="brand-icon" width="32" height="32" />
+        <span class="brand-name">Quell</span>
+        <span class="brand-tag" id="nav-version-badge">v1.0.0-beta</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#features">Features</a>
+        <a href="#databases">Databases</a>
+        <a href="#workflow">Safety &amp; Workflow</a>
+        <a href="#download">Download</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="https://github.com/cipherunits/Quell" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">
+          <svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.17-.02-2.12-3.2.69-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a href="#download" class="btn btn-primary">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill-badge">
+            <span class="pill-dot"></span>
+            <span id="hero-release-pill">First Public Beta &bull; .NET 10 + Avalonia UI</span>
+          </div>
+          <h1>Modern SQL IDE &amp; Database Studio built for speed and safety.</h1>
+          <p class="hero-subtitle">
+            Connect to PostgreSQL, MySQL, SQL Server, and SQLite from one crisp cross-platform workspace.
+            Design interactive ER diagrams, map Excel spreadsheets visually, validate with dry-run previews,
+            and execute safely inside atomic transactions.
+          </p>
+
+          <div class="hero-cta">
+            <a href="#download" class="btn btn-primary btn-lg" id="hero-primary-download">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span id="hero-download-label">Download Quell</span>
+            </a>
+            <a href="#features" class="btn btn-secondary btn-lg">Explore Features</a>
+          </div>
+
+          <div class="hero-meta">
+            <div class="meta-item">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              <span>Windows, macOS &amp; Linux</span>
+            </div>
+            <div class="meta-item">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              <span>4 Database Engines</span>
+            </div>
+            <div class="meta-item">
+              <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              <span>Open Source (MIT)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Light-Mode IDE Showcase -->
+        <div class="showcase-window" aria-label="Interactive Quell Studio Preview">
+          <div class="window-chrome">
+            <div class="window-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="window-title">Quell Studio &mdash; Production_Analytics (PostgreSQL)</div>
+            <div class="window-tabs" role="tablist" aria-label="Feature Previews">
+              <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-preview="sql">SQL &amp; Grid</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-preview="diagram">ER Diagram</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-preview="excel">Excel Import</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-preview="safety">Dry Run &amp; Tx</button>
+            </div>
+          </div>
+
+          <div class="window-body">
+            <!-- Preview 1: SQL & Excel-Grade Grid -->
+            <div class="preview-pane active" data-pane="sql">
+              <div class="mock-ide">
+                <aside class="mock-sidebar">
+                  <div class="mock-sidebar-title">OBJECT EXPLORER</div>
+                  <div class="mock-tree-item active">
+                    <span class="badge-pg">PG</span>
+                    <span>analytics_prod</span>
+                  </div>
+                  <div class="mock-tree-sub">
+                    <div class="mock-tree-node">orders</div>
+                    <div class="mock-tree-node">customers</div>
+                    <div class="mock-tree-node">order_items</div>
+                    <div class="mock-tree-node">invoices</div>
+                  </div>
+                </aside>
+                <div class="mock-main">
+                  <div class="mock-toolbar">
+                    <span class="mock-run-btn">&#9654; Run (F5)</span>
+                    <span class="mock-chip">PostgreSQL Dialect</span>
+                    <span class="mock-chip chip-green">Connected &bull; 12 ms</span>
+                  </div>
+                  <pre class="mock-code"><code><span class="kw">SELECT</span> c.customer_id, c.full_name, <span class="kw">COUNT</span>(o.id) <span class="kw">AS</span> total_orders,
+       <span class="kw">SUM</span>(o.total_amount) <span class="kw">AS</span> lifetime_value
+<span class="kw">FROM</span> customers c
+<span class="kw">LEFT JOIN</span> orders o <span class="kw">ON</span> o.customer_id = c.customer_id
+<span class="kw">GROUP BY</span> c.customer_id, c.full_name
+<span class="kw">ORDER BY</span> lifetime_value <span class="kw">DESC</span>;</code></pre>
+                  <div class="mock-grid">
+                    <div class="mock-grid-header">
+                      <span>#</span><span>customer_id</span><span>full_name</span><span>total_orders</span><span>lifetime_value</span>
+                    </div>
+                    <div class="mock-grid-row">
+                      <span class="row-num">1</span><span class="pk-cell">1042</span><span>Aria Chen</span><span>28</span><span>$14,820.00</span>
+                    </div>
+                    <div class="mock-grid-row">
+                      <span class="row-num">2</span><span class="pk-cell">1089</span><span>Sina Rahimi</span><span>19</span><span>$9,410.50</span>
+                    </div>
+                    <div class="mock-grid-row">
+                      <span class="row-num">3</span><span class="pk-cell">1104</span><span>Elena Rostova</span><span>15</span><span>$7,190.00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Preview 2: Interactive ER Diagram -->
+            <div class="preview-pane" data-pane="diagram">
+              <div class="mock-diagram">
+                <div class="diagram-toolbar">
+                  <span class="mock-chip">Auto-Layout &bull; Pan &amp; Zoom</span>
+                  <span class="mock-chip">3 Tables &bull; 2 FK Relations</span>
+                </div>
+                <div class="diagram-canvas">
+                  <svg class="diagram-lines" viewBox="0 0 600 220" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M 185 88 C 235 88, 245 88, 295 88" stroke="#2563EB" stroke-width="2" fill="none" />
+                    <circle cx="185" cy="88" r="4" fill="#2563EB" />
+                    <polygon points="295,88 287,83 287,93" fill="#2563EB" />
+                    <path d="M 445 108 C 470 108, 465 155, 425 155" stroke="#0EA5E9" stroke-width="2" fill="none" stroke-dasharray="4 3" />
+                  </svg>
+                  <div class="er-card er-left">
+                    <div class="er-head">customers</div>
+                    <div class="er-row"><span class="er-pk">PK</span> id <small>int</small></div>
+                    <div class="er-row">full_name <small>varchar</small></div>
+                    <div class="er-row">email <small>varchar</small></div>
+                  </div>
+                  <div class="er-card er-center">
+                    <div class="er-head">orders</div>
+                    <div class="er-row"><span class="er-pk">PK</span> id <small>int</small></div>
+                    <div class="er-row"><span class="er-fk">FK</span> customer_id <small>int</small></div>
+                    <div class="er-row">total_amount <small>decimal</small></div>
+                  </div>
+                  <div class="er-card er-right">
+                    <div class="er-head">order_items</div>
+                    <div class="er-row"><span class="er-pk">PK</span> id <small>int</small></div>
+                    <div class="er-row"><span class="er-fk">FK</span> order_id <small>int</small></div>
+                    <div class="er-row">sku <small>varchar</small></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Preview 3: Excel Import Mapping -->
+            <div class="preview-pane" data-pane="excel">
+              <div class="mock-excel">
+                <div class="diagram-toolbar">
+                  <span class="mock-chip">employees_2026.xlsx</span>
+                  <span class="mock-chip chip-green">Auto-Mapped 4 / 4 Columns</span>
+                </div>
+                <div class="mapping-grid">
+                  <div class="mapping-col">
+                    <div class="mapping-title">Spreadsheet Columns</div>
+                    <div class="map-node">A: Full Name</div>
+                    <div class="map-node">B: Work Email</div>
+                    <div class="map-node">C: Department</div>
+                    <div class="map-node">D: Base Salary</div>
+                  </div>
+                  <div class="mapping-arrows" aria-hidden="true">
+                    <span>&rarr;</span><span>&rarr;</span><span>&rarr;</span><span>&rarr;</span>
+                  </div>
+                  <div class="mapping-col">
+                    <div class="mapping-title">Target Table: employees</div>
+                    <div class="map-node target">full_name <em class="tag-ok">Matched</em></div>
+                    <div class="map-node target">email <em class="tag-ok">Matched</em></div>
+                    <div class="map-node target">department <em class="tag-ok">Matched</em></div>
+                    <div class="map-node target">salary <em class="tag-ok">Matched</em></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Preview 4: Dry Run & Transaction Safety -->
+            <div class="preview-pane" data-pane="safety">
+              <div class="mock-safety">
+                <div class="diagram-toolbar">
+                  <span class="mock-chip chip-amber">Dry Run Preview</span>
+                  <span class="mock-chip chip-green">Transaction Wrapped (BEGIN / COMMIT)</span>
+                </div>
+                <div class="safety-steps">
+                  <div class="safety-step">
+                    <span class="step-badge">1</span>
+                    <div>
+                      <strong>Schema &amp; Constraint Pre-Check</strong>
+                      <p>Validated 248 rows against required columns, primary keys, and data types &mdash; 0 errors.</p>
+                    </div>
+                  </div>
+                  <div class="safety-step">
+                    <span class="step-badge">2</span>
+                    <div>
+                      <strong>SQL Dry-Run Inspection</strong>
+                      <p>Preview exact generated <code>INSERT</code> / <code>UPDATE</code> batches before executing against live tables.</p>
+                    </div>
+                  </div>
+                  <div class="safety-step">
+                    <span class="step-badge">3</span>
+                    <div>
+                      <strong>Atomic Transaction Execution</strong>
+                      <p>Execute with automatic <code>ROLLBACK</code> protection on failure so partial writes never corrupt data.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported Databases Strip -->
+    <section id="databases" class="databases-strip">
+      <div class="container">
+        <p class="strip-label">Unified native drivers for the databases your team runs</p>
+        <div class="db-logos">
+          <div class="db-pill">
+            <span class="db-dot pg"></span>
+            <div>
+              <strong>PostgreSQL</strong>
+              <small>Npgsql Native Driver</small>
+            </div>
+          </div>
+          <div class="db-pill">
+            <span class="db-dot mysql"></span>
+            <div>
+              <strong>MySQL &amp; MariaDB</strong>
+              <small>MySqlConnector Async</small>
+            </div>
+          </div>
+          <div class="db-pill">
+            <span class="db-dot mssql"></span>
+            <div>
+              <strong>SQL Server (MSSQL)</strong>
+              <small>Microsoft.Data.SqlClient</small>
+            </div>
+          </div>
+          <div class="db-pill">
+            <span class="db-dot sqlite"></span>
+            <div>
+              <strong>SQLite</strong>
+              <small>Embedded &amp; Local Files</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Everything in one workspace</span>
+          <h2>Engineered for clarity, safety, and daily database workflows</h2>
+          <p>Quell combines visual schema exploration, spreadsheet ingestion, safe execution controls, and an ultra-responsive Avalonia UI.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-icon blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="7" rx="1.5"/>
+                <rect x="14" y="3" width="7" height="7" rx="1.5"/>
+                <rect x="8.5" y="14" width="7" height="7" rx="1.5"/>
+                <path d="M6.5 10v2.5h11V10M12 12.5V14"/>
+              </svg>
+            </div>
+            <h3>Interactive ER Diagrams</h3>
+            <p>
+              Visualize tables, primary keys, and foreign-key relationships on a smooth pan-and-zoom canvas
+              with layered auto-layout, search filtering, and instant layout caching.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon emerald">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <path d="M8 13h8M8 17h8M10 9H8"/>
+              </svg>
+            </div>
+            <h3>Visual Excel &amp; CSV Import</h3>
+            <p>
+              Import <code>.xlsx</code> and <code>.csv</code> files through a node-based mapping canvas with
+              bilingual auto-mapping (English &amp; Persian), constant values, and custom Excel template generation.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+            </div>
+            <h3>Dry Run &amp; Pre-Flight Preview</h3>
+            <p>
+              Inspect generated SQL batches, mapped values, missing required fields, and import previews
+              before writing a single row to your target database.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon indigo">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <polyline points="9 12 11 14 15 10"/>
+              </svg>
+            </div>
+            <h3>Transaction-Safe Execution</h3>
+            <p>
+              Run queries, bulk imports, and batch updates inside explicit database transactions with
+              atomic <code>COMMIT</code> / <code>ROLLBACK</code> guarantees and confirmation safeguards.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+              </svg>
+            </div>
+            <h3>Multi-Database Architecture</h3>
+            <p>
+              Switch seamlessly between PostgreSQL, MySQL/MariaDB, SQL Server, and SQLite with
+              dialect-specific SQL IntelliSense, metadata exploration, and custom folder organization.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon slate">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="2" y="3" width="20" height="14" rx="2"/>
+                <line x1="8" y1="21" x2="16" y2="21"/>
+                <line x1="12" y1="17" x2="12" y2="21"/>
+              </svg>
+            </div>
+            <h3>True Cross-Platform Native</h3>
+            <p>
+              Powered by .NET 10 and Avalonia UI for native desktop performance on Windows (<code>x64</code>),
+              macOS (<code>Apple Silicon</code> &amp; <code>Intel</code>), and Linux (<code>.deb</code> &amp; <code>.tar.gz</code>).
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon violet">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/>
+                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/>
+                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/>
+                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/>
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>
+              </svg>
+            </div>
+            <h3>Modern UI &amp; Color Maker</h3>
+            <p>
+              Clean vector-first interface with Light/Dark themes, interactive RGB/HEX Color Maker,
+              customizable SQL keyword palettes, and reconfigurable keyboard shortcuts.
+            </p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon rose">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <polyline points="4 17 10 11 4 5"/>
+                <line x1="12" y1="19" x2="20" y2="19"/>
+              </svg>
+            </div>
+            <h3>Excel-Grade Grid &amp; PTY Terminal</h3>
+            <p>
+              Virtualized result tables with inline cell editing, FK navigation, CSV/Excel/JSON export,
+              plus a multi-tab integrated terminal with 1-click <code>psql</code>, <code>mysql</code>, and <code>sqlcmd</code> launch.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Safety & Workflow Deep-Dive -->
+    <section id="workflow" class="section section-tinted">
+      <div class="container workflow-grid">
+        <div class="workflow-copy">
+          <span class="eyebrow">Built for Production Confidence</span>
+          <h2>From spreadsheet to schema to safe execution</h2>
+          <p>
+            Working against live databases requires guardrails. Quell gives you visibility at every step
+            without slowing down your daily workflow.
+          </p>
+          <ul class="check-list">
+            <li>
+              <strong>Smart Auto-Mapping &amp; Templates:</strong> Automatically match spreadsheet headers to database columns or generate clean <code>.xlsx</code> templates from any table subset.
+            </li>
+            <li>
+              <strong>Dry Run &amp; Row Validation:</strong> Spot unmapped required columns, type mismatches, and exact SQL statements before applying changes.
+            </li>
+            <li>
+              <strong>Transactional Integrity &amp; Confirmations:</strong> Execute batch operations safely with transaction rollback support and clear confirmation dialogs for destructive actions.
+            </li>
+            <li>
+              <strong>Offline-First Local Storage:</strong> Connection profiles, query history, saved queries, diagram layouts, and UI customizations stay fast in embedded SQLite.
+            </li>
+          </ul>
+        </div>
+        <div class="workflow-panel">
+          <div class="stat-cards">
+            <div class="stat-card">
+              <span class="stat-value">4</span>
+              <span class="stat-label">SQL Engines Supported</span>
+              <small>PostgreSQL, MySQL, MSSQL, SQLite</small>
+            </div>
+            <div class="stat-card">
+              <span class="stat-value">3 OS</span>
+              <span class="stat-label">Native Platforms</span>
+              <small>Windows, macOS (x64/ARM64), Linux</small>
+            </div>
+            <div class="stat-card">
+              <span class="stat-value">.NET 10</span>
+              <span class="stat-label">Compiled Native Runtime</span>
+              <small>Self-contained, zero runtime setup</small>
+            </div>
+            <div class="stat-card">
+              <span class="stat-value">100%</span>
+              <span class="stat-label">Vector UI &amp; GPU Motion</span>
+              <small>Crisp DPI scaling on every display</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download Section -->
+    <section id="download" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Get Quell</span>
+          <h2>Download for your operating system</h2>
+          <p id="release-status-summary">
+            Select your platform below to download the latest self-contained installer or portable archive.
+          </p>
+        </div>
+
+        <!-- Release Channel Selector -->
+        <div class="release-bar">
+          <div class="release-info">
+            <span class="release-badge" id="active-release-badge">Beta Release</span>
+            <strong id="active-release-title">Quell v1.0.0-beta</strong>
+            <span class="release-date" id="active-release-date">Loading latest GitHub release details...</span>
+          </div>
+          <div class="release-links">
+            <a id="all-releases-link" href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+              View All Releases on GitHub
+            </a>
+          </div>
+        </div>
+
+        <!-- Platform Download Cards -->
+        <div class="download-grid">
+          <!-- Windows -->
+          <div class="download-card" data-os="windows">
+            <div class="os-head">
+              <div class="os-icon">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M3 5.5L10.5 4.4V11.5H3V5.5ZM11.5 4.25L21 2.85V11.5H11.5V4.25ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.15L11.5 19.75V12.5Z"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Windows</h3>
+                <span class="os-arch">Windows 10 / 11 (x64)</span>
+              </div>
+              <span class="recommended-tag" hidden>Recommended</span>
+            </div>
+            <p class="os-desc">Self-contained installer via Inno Setup or zero-install portable archive.</p>
+            <div class="os-actions" id="downloads-windows">
+              <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block">
+                Download Windows Installer (.exe)
+              </a>
+              <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-block">
+                Portable Archive (.zip)
+              </a>
+            </div>
+          </div>
+
+          <!-- macOS -->
+          <div class="download-card" data-os="macos">
+            <div class="os-head">
+              <div class="os-icon">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M16.365 1.43c0 1.14-.493 2.27-1.177 3.08-.744.9-1.99 1.57-2.987 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.572-2.27 1.206-2.98.804-.94 2.142-1.64 3.248-1.68.03.13.05.28.05.43zm4.565 15.71c-.03.07-.463 1.58-1.518 3.12-.945 1.34-1.94 2.71-3.43 2.71-1.517 0-1.9-.88-3.63-.88-1.698 0-2.302.91-3.67.91-1.377 0-2.332-1.26-3.428-2.8-1.287-1.82-2.323-4.63-2.323-7.28 0-4.28 2.797-6.55 5.552-6.55 1.448 0 2.675.95 3.6.95.865 0 2.222-1.01 3.902-1.01.613 0 2.886.06 4.374 2.19-.13.09-2.383 1.37-2.383 4.19 0 3.26 2.854 4.42 2.955 4.45z"/>
+                </svg>
+              </div>
+              <div>
+                <h3>macOS</h3>
+                <span class="os-arch">Apple Silicon (ARM64) &amp; Intel (x64)</span>
+              </div>
+              <span class="recommended-tag" hidden>Recommended</span>
+            </div>
+            <p class="os-desc">Universal-ready builds packaged as native <code>.dmg</code> disk images and <code>.app</code> bundles.</p>
+            <div class="os-actions" id="downloads-macos">
+              <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block">
+                Download Apple Silicon (.dmg)
+              </a>
+              <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-block">
+                Download Intel x64 (.dmg)
+              </a>
+            </div>
+          </div>
+
+          <!-- Linux -->
+          <div class="download-card" data-os="linux">
+            <div class="os-head">
+              <div class="os-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <polyline points="4 17 10 11 4 5"/>
+                  <line x1="12" y1="19" x2="20" y2="19"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Linux</h3>
+                <span class="os-arch">Ubuntu / Debian (x64) &amp; Portable</span>
+              </div>
+              <span class="recommended-tag" hidden>Recommended</span>
+            </div>
+            <p class="os-desc">Native Debian package (<code>.deb</code>) with desktop launcher or portable <code>.tar.gz</code>.</p>
+            <div class="os-actions" id="downloads-linux">
+              <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-block">
+                Download Debian Package (.deb)
+              </a>
+              <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-block">
+                Portable Archive (.tar.gz)
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick CLI / Build from Source -->
+        <div class="source-box">
+          <div>
+            <h4>Build or verify from source</h4>
+            <p>Requires <a href="https://dotnet.microsoft.com/download" target="_blank" rel="noopener noreferrer">.NET 10 SDK</a>. Clone the repository and run the application or verification suite directly.</p>
+          </div>
+          <div class="code-copy-wrap">
+            <code id="cli-snippet">git clone https://github.com/cipherunits/Quell.git &amp;&amp; cd Quell &amp;&amp; dotnet run</code>
+            <button type="button" class="btn btn-secondary btn-sm" id="copy-cli-btn">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="./assets/quell-icon.png" alt="Quell" width="24" height="24" />
+        <span><strong>Quell</strong> by CipherUnits &mdash; Cross-Platform Database Client &amp; SQL IDE</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/cipherunits/Quell" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/cipherunits/Quell/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/cipherunits/Quell/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>
