@@ -31,7 +31,7 @@ In Avalonia 12 (`Avalonia.Android 12.x`), `AvaloniaMainActivity<TApp>` and `Aval
 - **Theme**: Inherit `Theme.AppCompat.DayNight.NoActionBar` in `Resources/values/styles.xml` (`Avalonia.Android 12.1.1` ships `Xamarin.AndroidX.AppCompat`, not `Theme.MaterialComponents`).
 - **RIDs & Trimming**:
   - Target `android-arm64` (`RuntimeIdentifier=android-arm64`) for APK builds, and keep `<RuntimeIdentifiers Condition="'$(IsAndroidApp)' == 'true'">android-arm64;android-x64</RuntimeIdentifiers>` in `Quell.csproj`.
-  - Always set `<EventSourceSupport>true</EventSourceSupport>` and `<TrimmerRootAssembly>` for `Microsoft.Data.SqlClient`, `System.Configuration.ConfigurationManager`, `System.Diagnostics.Tracing`, `System.Diagnostics.DiagnosticSource`, `Npgsql`, `MySqlConnector`, `Microsoft.Data.Sqlite`, `Dapper`, and `Quell`. Stripping `EventSource` or reflection causes `TypeInitializationException` on Android Release APKs.
+  - Always set `<EventSourceSupport>true</EventSourceSupport>` and `<TrimmerRootAssembly Include="..." RootMode="All" />` (`RootMode="All"` is required by `Microsoft.Android.Sdk.ILLink.targets` to avoid `MSB4096`) for `Microsoft.Data.SqlClient`, `System.Configuration.ConfigurationManager`, `System.Diagnostics.Tracing`, `System.Diagnostics.DiagnosticSource`, `Npgsql`, `MySqlConnector`, `Microsoft.Data.Sqlite`, `Dapper`, and `Quell`. Stripping `EventSource` or reflection causes `TypeInitializationException` on Android Release APKs.
 - **Permissions**: Include `INTERNET`, `ACCESS_NETWORK_STATE`, and `android:usesCleartextTraffic="true"` in `AndroidManifest.xml`.
 
 ---

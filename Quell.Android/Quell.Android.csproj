@@ -25,19 +25,19 @@
 
   <!-- Preserve reflection, EventSource, and configuration types needed by database drivers in Release builds -->
   <ItemGroup>
-    <TrimmerRootAssembly Include="Quell" />
-    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient" />
-    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient.Extensions.Abstractions" />
-    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient.Internal.Logging" />
-    <TrimmerRootAssembly Include="System.Configuration.ConfigurationManager" />
-    <TrimmerRootAssembly Include="System.Diagnostics.Tracing" />
-    <TrimmerRootAssembly Include="System.Diagnostics.DiagnosticSource" />
-    <TrimmerRootAssembly Include="Npgsql" />
-    <TrimmerRootAssembly Include="MySqlConnector" />
-    <TrimmerRootAssembly Include="Microsoft.Data.Sqlite" />
-    <TrimmerRootAssembly Include="Dapper" />
-    <TrimmerRootAssembly Include="Microsoft.IdentityModel.Tokens" />
-    <TrimmerRootAssembly Include="Microsoft.IdentityModel.JsonWebTokens" />
+    <TrimmerRootAssembly Include="Quell" RootMode="All" />
+    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient" RootMode="All" />
+    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient.Extensions.Abstractions" RootMode="All" />
+    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient.Internal.Logging" RootMode="All" />
+    <TrimmerRootAssembly Include="System.Configuration.ConfigurationManager" RootMode="All" />
+    <TrimmerRootAssembly Include="System.Diagnostics.Tracing" RootMode="All" />
+    <TrimmerRootAssembly Include="System.Diagnostics.DiagnosticSource" RootMode="All" />
+    <TrimmerRootAssembly Include="Npgsql" RootMode="All" />
+    <TrimmerRootAssembly Include="MySqlConnector" RootMode="All" />
+    <TrimmerRootAssembly Include="Microsoft.Data.Sqlite" RootMode="All" />
+    <TrimmerRootAssembly Include="Dapper" RootMode="All" />
+    <TrimmerRootAssembly Include="Microsoft.IdentityModel.Tokens" RootMode="All" />
+    <TrimmerRootAssembly Include="Microsoft.IdentityModel.JsonWebTokens" RootMode="All" />
   </ItemGroup>
 
   <ItemGroup>
