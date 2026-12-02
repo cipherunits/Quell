@@ -11,49 +11,100 @@
              x:DataType="vm:NavbarViewModel">
 
     <UserControl.Styles>
-        <!-- Window Chrome Button Styling -->
-        <Style Selector="Button.win-control-btn">
+        <!-- Window Chrome Button Styling (Modern IDE Rounded Chrome) -->
+        <Style Selector="Button.win-control-btn, Button.win-close-btn">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="0"/>
-            <Setter Property="Width" Value="44"/>
-            <Setter Property="Height" Value="36"/>
-            <Setter Property="CornerRadius" Value="0"/>
+            <Setter Property="Width" Value="32"/>
+            <Setter Property="MinWidth" Value="32"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinHeight" Value="26"/>
+            <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Setter Property="FocusAdorner" Value="{x:Null}"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
-        <Style Selector="Button.win-control-btn:pointerover">
-            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
-            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        <Style Selector="Button.win-control-btn /template/ ContentPresenter, Button.win-close-btn /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
         </Style>
-        <Style Selector="Button.win-control-btn:pressed">
-            <Setter Property="Background" Value="{DynamicResource AppTabHoverBackgroundBrush}"/>
+        <Style Selector="Button.win-control-btn PathIcon, Button.win-close-btn PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
         </Style>
 
-        <!-- Close Button (Windows Standard Red Hover) -->
-        <Style Selector="Button.win-close-btn">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="0"/>
-            <Setter Property="Width" Value="46"/>
-            <Setter Property="Height" Value="36"/>
-            <Setter Property="CornerRadius" Value="0"/>
-            <Setter Property="HorizontalContentAlignment" Value="Center"/>
-            <Setter Property="VerticalContentAlignment" Value="Center"/>
-            <Setter Property="FocusAdorner" Value="{x:Null}"/>
-            <Setter Property="Cursor" Value="Hand"/>
+        <Style Selector="Button.win-control-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
         </Style>
+        <Style Selector="Button.win-control-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+        </Style>
+        <Style Selector="Button.win-control-btn:pointerover PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        </Style>
+
+        <Style Selector="Button.win-control-btn:pressed">
+            <Setter Property="Background" Value="{DynamicResource AppTabHoverBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderDarkBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.win-control-btn:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppTabHoverBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderDarkBrush}"/>
+        </Style>
+
+        <!-- Close Button (Theme-Adaptive Crimson Danger Pill) -->
         <Style Selector="Button.win-close-btn:pointerover">
-            <Setter Property="Background" Value="#E81123"/>
+            <Setter Property="Background" Value="{DynamicResource AppDangerBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBrush}"/>
             <Setter Property="Foreground" Value="White"/>
         </Style>
-        <Style Selector="Button.win-close-btn:pressed">
-            <Setter Property="Background" Value="#C42B1C"/>
+        <Style Selector="Button.win-close-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppDangerBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBrush}"/>
+        </Style>
+        <Style Selector="Button.win-close-btn:pointerover PathIcon">
             <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <Style Selector="Button.win-close-btn:pressed">
+            <Setter Property="Background" Value="{DynamicResource AppDangerHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerHoverBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+        <Style Selector="Button.win-close-btn:pressed /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppDangerHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.win-close-btn:pressed PathIcon">
+            <Setter Property="Foreground" Value="White"/>
+        </Style>
+
+        <!-- GPU-Accelerated Micro-Interactions on Window Chrome Buttons -->
+        <Style Selector=":is(TopLevel).gpu-mode Button.win-control-btn, :is(TopLevel).gpu-mode Button.win-close-btn">
+            <Setter Property="RenderTransformOrigin" Value="50%,50%"/>
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14"/>
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14"/>
+                    <BrushTransition Property="Foreground" Duration="0:0:0.14"/>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.12" Easing="CubicEaseOut"/>
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector=":is(TopLevel).gpu-mode Button.win-control-btn:pressed, :is(TopLevel).gpu-mode Button.win-close-btn:pressed">
+            <Setter Property="RenderTransform" Value="scale(0.92)"/>
+        </Style>
+        <Style Selector=":is(TopLevel):not(.gpu-mode) Button.win-control-btn, :is(TopLevel):not(.gpu-mode) Button.win-close-btn">
+            <Setter Property="Transitions" Value="{x:Null}"/>
         </Style>
 
         <!-- Hamburger Menu Toggle Button Styling -->
@@ -315,11 +366,8 @@
             <Setter Property="MaxWidth" Value="90"/>
         </Style>
 
-        <!-- 2. Compact Breakpoint: Compact DB selector and icon-only connection dot -->
+        <!-- 2. Compact Breakpoint: Compact DB selector -->
         <Style Selector="UserControl.responsive-compact TextBlock.action-btn-text">
-            <Setter Property="IsVisible" Value="False"/>
-        </Style>
-        <Style Selector="UserControl.responsive-compact TextBlock.conn-status-text">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
         <Style Selector="UserControl.responsive-compact TextBlock.db-server-summary">
@@ -333,16 +381,10 @@
         <Style Selector="UserControl.responsive-minimal TextBlock.app-title-text">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
-        <Style Selector="UserControl.responsive-minimal TextBlock.conn-status-text">
-            <Setter Property="IsVisible" Value="False"/>
-        </Style>
         <Style Selector="UserControl.responsive-minimal TextBlock.db-server-summary">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
         <Style Selector="UserControl.responsive-minimal Border.db-dialect-badge">
-            <Setter Property="IsVisible" Value="False"/>
-        </Style>
-        <Style Selector="UserControl.responsive-minimal Button.disconnect-btn">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
 
@@ -356,16 +398,10 @@
         <Style Selector="UserControl.responsive-mobile Border.navbar-tools-sep">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
-        <Style Selector="UserControl.responsive-mobile StackPanel.conn-badge-panel">
-            <Setter Property="IsVisible" Value="False"/>
-        </Style>
         <Style Selector="UserControl.responsive-mobile Button.new-tab-btn">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
         <Style Selector="UserControl.responsive-mobile Button.save-query-btn">
-            <Setter Property="IsVisible" Value="False"/>
-        </Style>
-        <Style Selector="UserControl.responsive-mobile Button.disconnect-btn">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
         <Style Selector="UserControl.responsive-mobile TextBlock.db-active-target-name">
@@ -390,8 +426,8 @@
             BorderThickness="0,0,0,1" 
             Height="36"
             PointerPressed="OnTitleBarPointerPressed">
-        <!-- 4-Column Responsive Layout: Left Menu, Flexible Action Tools, Connection Status, Pinned Window Controls -->
-        <Grid ColumnDefinitions="Auto, *, Auto, Auto">
+        <!-- 3-Column Responsive Layout: Left Menu, Flexible Action Tools, Pinned Window Controls -->
+        <Grid ColumnDefinitions="Auto, *, Auto">
             
             <!-- 1. Left Area: Brand Logo, App Title, Hamburger Toggle Button & GPU-Animated Navbar Menu Strip -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="8,0,4,0">
@@ -935,61 +971,25 @@
                                       VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-
-                    <Border Classes="navbar-tools-sep" Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="4,0" VerticalAlignment="Center"/>
-
-                    <!-- Connect Button (x:Name="ConnectButton" preserved for verification suite) -->
-                    <Button x:Name="ConnectButton"
-                            Classes="titlebar-action-btn" 
-                            Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}"
-                            ToolTip.Tip="Connect to Database (Ctrl+Shift+C)">
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Link" FontSize="10" VerticalAlignment="Center"/>
-                            <TextBlock Classes="action-btn-text" Text="Connect..." FontSize="10" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-
-                    <!-- Disconnect Button -->
-                    <Button Classes="titlebar-action-btn disconnect-btn"
-                            Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).DisconnectCommand}"
-                            ToolTip.Tip="Disconnect from active database session">
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Dismiss" FontSize="9" VerticalAlignment="Center"/>
-                            <TextBlock Classes="action-btn-text" Text="Disconnect" FontSize="10" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
                 </StackPanel>
 
                 <!-- Center Draggable Area (Takes all remaining width) -->
                 <Panel Grid.Column="1" Background="Transparent" VerticalAlignment="Stretch" HorizontalAlignment="Stretch" />
             </Grid>
 
-            <!-- 3. Right: Connection Status Badge -->
-            <StackPanel Grid.Column="2" Classes="conn-badge-panel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,8,0">
-                <Border Background="{DynamicResource AppSurfaceBrush}" 
-                        BorderBrush="{DynamicResource AppBorderBrush}" 
-                        BorderThickness="1" 
-                        CornerRadius="4" 
-                        Padding="6,2">
-                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                        <Ellipse Width="6" Height="6" Fill="{Binding ConnectionDotColor}" VerticalAlignment="Center"/>
-                        <TextBlock Classes="conn-status-text"
-                                   Text="{Binding ConnectionStatusText}" 
-                                   Foreground="{DynamicResource AppTextSecondaryBrush}" 
-                                   FontSize="10" 
-                                   VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
+            <!-- 3. Far Right: Modern Rounded Window Control Buttons (Minimize, Maximize/Restore, Close - Hidden in Single-View/Android) -->
+            <StackPanel x:Name="WindowControlsPanel" Classes="win-controls-panel" Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="2,0,6,0">
+                <Border Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="0,0,4,0" VerticalAlignment="Center"/>
 
-            <!-- 4. Far Right: Native-Style Window Control Buttons (Minimize, Maximize/Restore, Close - Hidden in Single-View/Android) -->
-            <StackPanel x:Name="WindowControlsPanel" Classes="win-controls-panel" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Stretch">
                 <!-- Minimize Button -->
                 <Button x:Name="MinimizeButton"
                         Classes="win-control-btn"
                         Click="OnMinimizeClicked"
                         ToolTip.Tip="Minimize">
-                    <PathIcon Data="M2 11h10v1H2z" Width="10" Height="10" Foreground="{DynamicResource AppTextSecondaryBrush}" />
+                    <PathIcon Data="M0.75 0 H9.25 A0.75 0.75 0 0 1 10 0.75 A0.75 0.75 0 0 1 9.25 1.5 H0.75 A0.75 0.75 0 0 1 0 0.75 A0.75 0.75 0 0 1 0.75 0 Z"
+                              Width="10" Height="1.5"
+                              VerticalAlignment="Center"
+                              HorizontalAlignment="Center"/>
                 </Button>
 
                 <!-- Maximize / Restore Button -->
@@ -997,18 +997,16 @@
                         Classes="win-control-btn"
                         Click="OnMaximizeClicked"
                         ToolTip.Tip="Maximize / Restore">
-                    <Panel>
+                    <Panel Width="10" Height="10">
                         <!-- Maximize Icon (Normal State) -->
                         <PathIcon x:Name="MaximizeIcon"
-                                  Data="M2 2h10v10H2V2zm1 1v8h8V3H3z"
+                                  Data="M2 0 H10 A2 2 0 0 1 12 2 V10 A2 2 0 0 1 10 12 H2 A2 2 0 0 1 0 10 V2 A2 2 0 0 1 2 0 Z M2 1.3 A0.7 0.7 0 0 0 1.3 2 V10 A0.7 0.7 0 0 0 2 10.7 H10 A0.7 0.7 0 0 0 10.7 10 V2 A0.7 0.7 0 0 0 10 1.3 Z"
                                   Width="10" Height="10"
-                                  Foreground="{DynamicResource AppTextSecondaryBrush}"
                                   IsVisible="True"/>
                         <!-- Restore Icon (Maximized State) -->
                         <PathIcon x:Name="RestoreIcon"
-                                  Data="M4 2h8v8h-2v2H2V4h2V2zm1 1v1h5v5h1V3H5zM3 5v6h6V5H3z"
+                                  Data="M1.6 2.5 H7.9 A1.6 1.6 0 0 1 9.5 4.1 V10.4 A1.6 1.6 0 0 1 7.9 12 H1.6 A1.6 1.6 0 0 1 0 10.4 V4.1 A1.6 1.6 0 0 1 1.6 2.5 Z M1.6 3.75 A0.35 0.35 0 0 0 1.25 4.1 V10.4 A0.35 0.35 0 0 0 1.6 10.75 H7.9 A0.35 0.35 0 0 0 8.25 10.4 V4.1 A0.35 0.35 0 0 0 7.9 3.75 Z M2.5 1.8 A1.8 1.8 0 0 1 4.3 0 H10.2 A1.8 1.8 0 0 1 12 1.8 V7.7 A1.8 1.8 0 0 1 10.2 9.5 H10.1 V8.25 H10.2 A0.55 0.55 0 0 0 10.75 7.7 V1.8 A0.55 0.55 0 0 0 10.2 1.25 H4.3 A0.55 0.55 0 0 0 3.75 1.8 V1.9 H2.5 Z"
                                   Width="10" Height="10"
-                                  Foreground="{DynamicResource AppTextSecondaryBrush}"
                                   IsVisible="False"/>
                     </Panel>
                 </Button>
@@ -1018,7 +1016,10 @@
                         Classes="win-close-btn"
                         Click="OnCloseClicked"
                         ToolTip.Tip="Close (Alt+F4)">
-                    <ui:FASymbolIcon Symbol="Dismiss" FontSize="10" />
+                    <PathIcon Data="M1.38 0.62 A0.54 0.54 0 0 0 0.62 1.38 L4.24 5 L0.62 8.62 A0.54 0.54 0 0 0 1.38 9.38 L5 5.76 L8.62 9.38 A0.54 0.54 0 0 0 9.38 8.62 L5.76 5 L9.38 1.38 A0.54 0.54 0 0 0 8.62 0.62 L5 4.24 Z"
+                              Width="9.5" Height="9.5"
+                              VerticalAlignment="Center"
+                              HorizontalAlignment="Center"/>
                 </Button>
             </StackPanel>
         </Grid>

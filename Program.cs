@@ -352,13 +352,11 @@ sealed class Program
             Console.WriteLine("\n[Action] Verifying Modal Dialogs Lifecycle...");
             Console.WriteLine($"ConnectModal initially open: {vm.ConnectModal.IsOpen}");
             var navbarComp = window.FindControl<Quell.Components.NavbarComponent>("MainNavbar");
-            var connectBtn = navbarComp?.FindControl<Avalonia.Controls.Button>("ConnectButton");
-            Console.WriteLine($"ConnectButton found: {connectBtn != null}, Command: {connectBtn?.Command}");
-            connectBtn?.Command?.Execute(null);
-            Console.WriteLine($"After ConnectButton click: ConnectModal.IsOpen = {vm.ConnectModal.IsOpen}");
+            vm.ConnectModal.OpenCommand.Execute(null);
+            Console.WriteLine($"After OpenCommand: ConnectModal.IsOpen = {vm.ConnectModal.IsOpen}");
             if (!vm.ConnectModal.IsOpen)
             {
-                throw new Exception("ConnectButton failed to open ConnectModal!");
+                throw new Exception("ConnectModal.OpenCommand failed to open ConnectModal!");
             }
             vm.ConnectModal.TestConnectionCommand.Execute(null);
             Console.WriteLine($"ConnectModal Status: {vm.ConnectModal.StatusMessage}");
