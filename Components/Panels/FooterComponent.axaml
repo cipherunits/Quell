@@ -136,7 +136,7 @@
                                                       Command="{Binding $parent[UserControl].((vm:FooterViewModel)DataContext).CloseOtherTabsCommand}" 
                                                       CommandParameter="{Binding Name}" />
                                             <MenuItem Header="Reset All Tabs (Results &amp; Terminal)" 
-                                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ResetFooterTabsCommand}" />
+                                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ResetFooterTabsCommand}" />
                                             <Separator />
                                             <MenuItem Header="Close Footer Panel" 
                                                       Command="{Binding $parent[UserControl].((vm:FooterViewModel)DataContext).ClosePanelCommand}" />

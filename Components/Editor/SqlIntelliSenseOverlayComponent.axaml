@@ -13,7 +13,8 @@
     <!-- Reusable SQL IntelliSense Floating Card -->
     <Border Name="CardContainer"
             Classes="intellisense-card"
-            Width="340"
+            MinWidth="220"
+            MaxWidth="340"
             MaxHeight="280"
             Background="{DynamicResource AppSurfaceBrush}"
             BorderBrush="{DynamicResource AppKeywordBrush}"

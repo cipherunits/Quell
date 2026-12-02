@@ -225,7 +225,7 @@
                                             <Border BorderBrush="{DynamicResource AppBorderBrush}" 
                                                     BorderThickness="0,0,0,1" 
                                                     Padding="10,6">
-                                                <Grid ColumnDefinitions="160, *, Auto">
+                                                <Grid ColumnDefinitions="110, *, Auto">
                                                     
                                                     <!-- Field Name + Indicators -->
                                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

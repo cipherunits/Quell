@@ -10,6 +10,13 @@ namespace Quell.Android;
 [Application]
 public class AndroidApplication : AvaloniaAndroidApplication<App>
 {
+    static AndroidApplication()
+    {
+        AppContext.SetSwitch("Switch.Microsoft.Data.SqlClient.DisablePerformanceCounters", true);
+        AppContext.SetSwitch("Switch.Microsoft.Data.SqlClient.UseManagedNetworkingOnWindows", true);
+        AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http3Support", false);
+    }
+
     public AndroidApplication(IntPtr javaReference, JniHandleOwnership transfer)
         : base(javaReference, transfer)
     {

@@ -9,6 +9,8 @@
     <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <EventSourceSupport>true</EventSourceSupport>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
     <Nullable>enable</Nullable>
     <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
   </PropertyGroup>
@@ -19,6 +21,23 @@
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Android" Version="12.1.1" />
+  </ItemGroup>
+
+  <!-- Preserve reflection, EventSource, and configuration types needed by database drivers in Release builds -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Quell" />
+    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient" />
+    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient.Extensions.Abstractions" />
+    <TrimmerRootAssembly Include="Microsoft.Data.SqlClient.Internal.Logging" />
+    <TrimmerRootAssembly Include="System.Configuration.ConfigurationManager" />
+    <TrimmerRootAssembly Include="System.Diagnostics.Tracing" />
+    <TrimmerRootAssembly Include="System.Diagnostics.DiagnosticSource" />
+    <TrimmerRootAssembly Include="Npgsql" />
+    <TrimmerRootAssembly Include="MySqlConnector" />
+    <TrimmerRootAssembly Include="Microsoft.Data.Sqlite" />
+    <TrimmerRootAssembly Include="Dapper" />
+    <TrimmerRootAssembly Include="Microsoft.IdentityModel.Tokens" />
+    <TrimmerRootAssembly Include="Microsoft.IdentityModel.JsonWebTokens" />
   </ItemGroup>
 
   <ItemGroup>

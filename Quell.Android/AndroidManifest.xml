@@ -10,6 +10,7 @@
                  android:roundIcon="@mipmap/icon"
                  android:allowBackup="true"
                  android:supportsRtl="true"
+                 android:usesCleartextTraffic="true"
                  android:theme="@style/MyTheme.NoActionBar">
     </application>
 </manifest>

@@ -98,7 +98,7 @@
                 </Grid>
 
                 <!-- Color Maker Controls Grid -->
-                <Grid ColumnDefinitions="140, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="110, *" Margin="0,4,0,0">
                     <!-- Left: Large Live Color Swatch & Value Display -->
                     <Border Grid.Column="0" 
                             Background="{Binding ColorMakerPreviewBrush}" 
@@ -240,7 +240,7 @@
                 </Grid>
 
                 <!-- Button Accent / Primary Color -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Button Primary Accent:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Action buttons, active tabs &amp; badges" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -258,7 +258,7 @@
                 </Grid>
 
                 <!-- Button Background Face -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Button Face Background:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Toolbar buttons &amp; tool items" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -274,7 +274,7 @@
                 </Grid>
 
                 <!-- Button Text Color -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Button Text Foreground:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Label text for standard buttons" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -306,7 +306,7 @@
                 <TextBlock Text="Control border outlines and splitter handles across panels, tables, and dialogs." FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
 
                 <!-- Global Border Color -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Global Border Color:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="All panel frames &amp; table lines" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -323,7 +323,7 @@
                 </Grid>
 
                 <!-- Splitter Color -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Splitter / Resizer Color:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Panel dragging handles" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -356,7 +356,7 @@
                 <TextBlock Text="Customize sidebar background, header bar, tree item hover, text, and border independently." FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}"/>
 
                 <!-- 1. Main Background -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Sidebar Main Canvas:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Tree view body background" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -372,7 +372,7 @@
                 </Grid>
 
                 <!-- 2. Header & Tab Strip Background -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Header &amp; Tabs Strip:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Top bar &amp; category tab area" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -387,7 +387,7 @@
                 </Grid>
 
                 <!-- 3. Item Hover & Selection -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Tree Item Hover State:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Table and database mouse-over" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -402,7 +402,7 @@
                 </Grid>
 
                 <!-- 4. Sidebar Text Color -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="Tree Item Text Color:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
                         <TextBlock Text="Database and table name labels" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
@@ -445,7 +445,7 @@
                 </Grid>
 
                 <!-- Background Color Swatches -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <TextBlock Grid.Column="0" Text="Editor Canvas Background:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" VerticalAlignment="Center"/>
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Classes="color-swatch-btn" Command="{Binding SelectEditorBackgroundCommand}" CommandParameter="Default" Background="{DynamicResource AppWorkspaceBrush}" ToolTip.Tip="Default Theme" Margin="0,0,6,4"/>
@@ -460,7 +460,7 @@
                 </Grid>
 
                 <!-- Text Foreground Color Swatches -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <TextBlock Grid.Column="0" Text="Editor Text Color:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" VerticalAlignment="Center"/>
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Classes="color-swatch-btn" Command="{Binding SelectEditorForegroundCommand}" CommandParameter="Default" Background="{DynamicResource AppTextPrimaryBrush}" ToolTip.Tip="Default Theme" Margin="0,0,6,4"/>
@@ -499,7 +499,7 @@
                 </Grid>
 
                 <!-- Terminal Background Swatches -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <TextBlock Grid.Column="0" Text="Terminal Background:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" VerticalAlignment="Center"/>
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Classes="color-swatch-btn" Command="{Binding SelectTerminalBackgroundCommand}" CommandParameter="Default" Background="{DynamicResource AppTerminalBackgroundBrush}" ToolTip.Tip="Default Theme" Margin="0,0,6,4"/>
@@ -512,7 +512,7 @@
                 </Grid>
 
                 <!-- Terminal Foreground Swatches -->
-                <Grid ColumnDefinitions="160, *" Margin="0,4,0,0">
+                <Grid ColumnDefinitions="115, *" Margin="0,4,0,0">
                     <TextBlock Grid.Column="0" Text="Terminal Text Color:" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" VerticalAlignment="Center"/>
                     <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Classes="color-swatch-btn" Command="{Binding SelectTerminalForegroundCommand}" CommandParameter="Default" Background="{DynamicResource AppTerminalForegroundBrush}" ToolTip.Tip="Default Theme" Margin="0,0,6,4"/>

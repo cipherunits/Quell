@@ -173,12 +173,14 @@
                         Background="{DynamicResource AppSurfaceMutedBrush}"
                         BorderBrush="{DynamicResource AppBorderBrush}"
                         BorderThickness="0,0,0,1"
-                        Padding="16,8">
+                        Padding="12,8">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <Grid ColumnDefinitions="Auto, Auto, *, Auto">
                         <!-- Search Shell -->
                         <Border Grid.Column="0"
                                 Classes="quell-input-box"
-                                Width="210"
+                                MinWidth="140"
+                                MaxWidth="210"
                                 Height="30"
                                 CornerRadius="7"
                                 Padding="8,0"
@@ -419,6 +421,7 @@
                             </Button>
                         </StackPanel>
                     </Grid>
+                    </ScrollViewer>
                 </Border>
 
                 <!-- 3. Visual Entity-Relationship Canvas OR Loading / Empty State -->
@@ -430,9 +433,9 @@
                             Padding="32">
                         <Border Classes="quell-card"
                                 CornerRadius="12"
-                                Padding="28,24"
-                                Width="420"
-                                HorizontalAlignment="Center"
+                                Padding="24,20"
+                                MaxWidth="420"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center">
                             <StackPanel Spacing="16">
                                 <Border Classes="spin-indicator"
@@ -773,9 +776,9 @@
                             Padding="32">
                         <Border Classes="quell-card"
                                 CornerRadius="12"
-                                Padding="28,24"
-                                Width="360"
-                                HorizontalAlignment="Center"
+                                Padding="24,20"
+                                MaxWidth="360"
+                                HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center">
                             <StackPanel HorizontalAlignment="Center" Spacing="10">
                                 <Border Background="{DynamicResource AppChipActiveBackgroundBrush}"

@@ -19,7 +19,7 @@
                     MinHeight="24"
                     Padding="10,3"
                     FontSize="11"
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ExecuteQueryCommand}"
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExecuteQueryCommand}"
                     ToolTip.Tip="Execute active SQL query (F5)">
                 <i:Interaction.Behaviors>
                     <b:GpuButtonPressBehavior PressScale="0.92"/>
@@ -32,7 +32,7 @@
 
             <!-- New Query Tab Button with GPU Press Behavior -->
             <Button Classes="classic-tool-btn"
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Editor.AddTabCommand}"
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Editor.AddTabCommand}"
                     ToolTip.Tip="Open New Query Tab (Ctrl+N)">
                 <i:Interaction.Behaviors>
                     <b:GpuButtonPressBehavior/>
@@ -45,7 +45,7 @@
 
             <!-- Save Query Button with GPU Press Behavior -->
             <Button Classes="classic-tool-btn"
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SaveQueryCommand}"
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SaveQueryCommand}"
                     ToolTip.Tip="Save Query to SQLite Storage (Ctrl+S)">
                 <i:Interaction.Behaviors>
                     <b:GpuButtonPressBehavior/>
@@ -62,7 +62,7 @@
             <!-- Connect to Database Button with GPU Press Behavior -->
             <Button x:Name="ConnectButton"
                     Classes="classic-tool-btn" 
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}">
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}">
                 <i:Interaction.Behaviors>
                     <b:GpuButtonPressBehavior PressScale="0.94"/>
                 </i:Interaction.Behaviors>
@@ -74,7 +74,7 @@
 
             <!-- Disconnect Button with GPU Press Behavior -->
             <Button Classes="classic-tool-btn"
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).DisconnectCommand}"
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).DisconnectCommand}"
                     ToolTip.Tip="Disconnect from active database session">
                 <i:Interaction.Behaviors>
                     <b:GpuButtonPressBehavior/>
@@ -90,7 +90,7 @@
 
             <!-- Terminal Toggle Button with GPU Press Behavior -->
             <Button Classes="classic-tool-btn"
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleTerminalCommand}"
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleTerminalCommand}"
                     ToolTip.Tip="Toggle Integrated Terminal (Ctrl+`)">
                 <i:Interaction.Behaviors>
                     <b:GpuButtonPressBehavior/>

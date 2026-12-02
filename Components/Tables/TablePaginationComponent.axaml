@@ -13,6 +13,7 @@
             BorderThickness="0,1,0,0" 
             Height="24" 
             Padding="10,0">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <Grid ColumnDefinitions="Auto, *, Auto">
             <TextBlock Grid.Column="0"
                        Text="{Binding SelectionStatus}"
@@ -38,5 +39,6 @@
                 <TextBlock Text="{Binding PaginationStatusText}" Foreground="{DynamicResource AppTextSecondaryBrush}" FontSize="11" FontWeight="Medium" VerticalAlignment="Center"/>
             </StackPanel>
         </Grid>
+        </ScrollViewer>
     </Border>
 </UserControl>
