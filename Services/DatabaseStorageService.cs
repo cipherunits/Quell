@@ -21,6 +21,7 @@ public class ConnectionRecord
     public string Password { get; set; } = string.Empty;
     public DatabaseType DatabaseType { get; set; } = DatabaseType.MSSQL;
     public string LastConnectedAt { get; set; } = string.Empty;
+    public string FolderName { get; set; } = string.Empty;
 
     public string DisplayTitle => DatabaseType == DatabaseType.SQLite
         ? (string.IsNullOrWhiteSpace(DatabaseName) || DatabaseName == "main" || DatabaseName == "master"
@@ -45,8 +46,17 @@ public class ConnectionRecord
         Password = Password,
         DatabaseType = DatabaseType,
         LastConnectedAt = LastConnectedAt,
+        FolderName = FolderName,
         IsActive = IsActive
     };
+}
+
+public class ConnectionFolderRecord
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool IsExpanded { get; set; } = true;
+    public string CreatedAt { get; set; } = string.Empty;
 }
 
 public class QueryHistoryRecord
@@ -131,6 +141,7 @@ public class PanelCustomizationRecord
 
 public class TableCustomizationRecord
 {
+    public string UiModel { get; set; } = "ExcelClassic";
     public double RowHeight { get; set; } = 20.0;
     public double HeaderHeight { get; set; } = 26.0;
     public double GutterWidth { get; set; } = 56.0;
@@ -146,6 +157,12 @@ public class TableCustomizationRecord
     public string SelectionColor { get; set; } = "Default";
     public bool ShowGridLines { get; set; } = true;
     public bool ShowAlternatingRowColors { get; set; } = true;
+    public bool ShowFormulaBar { get; set; } = true;
+    public bool ShowExcelColumnLetters { get; set; } = true;
+    public bool ShowColumnDataTypes { get; set; } = false;
+    public bool ShowExcelStatusStats { get; set; } = true;
+    public string StripingMode { get; set; } = "Rows";
+    public string GridLinesMode { get; set; } = "All";
 }
 
 internal sealed class DatabaseTypeHandler : SqlMapper.TypeHandler<DatabaseType>
@@ -400,6 +417,24 @@ public class DatabaseStorageService
             {
                 await connection.ExecuteAsync(@"
                     CREATE TABLE IF NOT EXISTS SavedQueryFolders (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL UNIQUE,
+                        IsExpanded INTEGER NOT NULL DEFAULT 1,
+                        CreatedAt TEXT NOT NULL
+                    );");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync("ALTER TABLE Connections ADD COLUMN FolderName TEXT DEFAULT '';");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync(@"
+                    CREATE TABLE IF NOT EXISTS ConnectionFolders (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
                         Name TEXT NOT NULL UNIQUE,
                         IsExpanded INTEGER NOT NULL DEFAULT 1,
@@ -1339,7 +1374,8 @@ public class DatabaseStorageService
             const string sql = @"
                 SELECT Id, Server, Port, DatabaseName, AuthType, COALESCE(Username, '') AS Username, 
                        COALESCE(Password, '') AS Password,
-                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt 
+                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt,
+                       COALESCE(FolderName, '') AS FolderName
                 FROM Connections 
                 WHERE Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%'
                 ORDER BY Id DESC 
@@ -1370,7 +1406,8 @@ public class DatabaseStorageService
             const string sql = @"
                 SELECT Id, Server, Port, DatabaseName, AuthType, COALESCE(Username, '') AS Username, 
                        COALESCE(Password, '') AS Password,
-                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt 
+                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt,
+                       COALESCE(FolderName, '') AS FolderName
                 FROM Connections 
                 WHERE Id = @id AND Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%';";
 
@@ -1380,6 +1417,89 @@ public class DatabaseStorageService
         {
             Console.WriteLine($"[DatabaseStorageService] GetConnectionByIdAsync error: {ex.Message}");
             return null;
+        }
+    }
+
+    public async Task<List<ConnectionFolderRecord>> GetConnectionFoldersAsync()
+    {
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            const string sql = "SELECT Id, Name, IsExpanded, CreatedAt FROM ConnectionFolders ORDER BY Name ASC;";
+            return (await connection.QueryAsync<ConnectionFolderRecord>(sql).ConfigureAwait(false)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] GetConnectionFoldersAsync error: {ex.Message}");
+            return new List<ConnectionFolderRecord>();
+        }
+    }
+
+    public async Task CreateConnectionFolderAsync(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            await connection.ExecuteAsync(@"
+                INSERT OR IGNORE INTO ConnectionFolders (Name, IsExpanded, CreatedAt)
+                VALUES (@name, 1, datetime('now'));",
+                new { name = name.Trim() });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] CreateConnectionFolderAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task DeleteConnectionFolderAsync(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            await connection.ExecuteAsync("UPDATE Connections SET FolderName = '' WHERE FolderName = @name;", new { name });
+            await connection.ExecuteAsync("DELETE FROM ConnectionFolders WHERE Name = @name;", new { name });
+            lock (_connsLock)
+            {
+                _cachedRecentConnections = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] DeleteConnectionFolderAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task MoveConnectionToFolderAsync(int connectionId, string folderName)
+    {
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            string trimmed = folderName?.Trim() ?? string.Empty;
+            if (!string.IsNullOrEmpty(trimmed))
+            {
+                await connection.ExecuteAsync(
+                    "INSERT OR IGNORE INTO ConnectionFolders (Name, IsExpanded, CreatedAt) VALUES (@name, 1, datetime('now'));",
+                    new { name = trimmed });
+            }
+            await connection.ExecuteAsync("UPDATE Connections SET FolderName = @folderName WHERE Id = @id;", new { id = connectionId, folderName = trimmed });
+            lock (_connsLock)
+            {
+                _cachedRecentConnections = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] MoveConnectionToFolderAsync error: {ex.Message}");
         }
     }
 
@@ -1723,6 +1843,23 @@ public class DatabaseStorageService
 
             string altRowsStr = await GetSettingAsync("TableShowAlternatingRowColors", "true");
             record.ShowAlternatingRowColors = altRowsStr != "false" && altRowsStr != "0";
+
+            record.UiModel = await GetSettingAsync("TableUiModel", "ExcelClassic");
+
+            string formulaStr = await GetSettingAsync("TableShowFormulaBar", "true");
+            record.ShowFormulaBar = formulaStr != "false" && formulaStr != "0";
+
+            string colLettersStr = await GetSettingAsync("TableShowExcelColumnLetters", "true");
+            record.ShowExcelColumnLetters = colLettersStr != "false" && colLettersStr != "0";
+
+            string colTypesStr = await GetSettingAsync("TableShowColumnDataTypes", "false");
+            record.ShowColumnDataTypes = colTypesStr == "true" || colTypesStr == "1";
+
+            string statusStatsStr = await GetSettingAsync("TableShowExcelStatusStats", "true");
+            record.ShowExcelStatusStats = statusStatsStr != "false" && statusStatsStr != "0";
+
+            record.StripingMode = await GetSettingAsync("TableStripingMode", "Rows");
+            record.GridLinesMode = await GetSettingAsync("TableGridLinesMode", "All");
         }
         catch (Exception ex)
         {
@@ -1737,6 +1874,7 @@ public class DatabaseStorageService
         {
             var dict = new Dictionary<string, string>
             {
+                ["TableUiModel"] = record.UiModel,
                 ["TableRowHeight"] = record.RowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["TableHeaderHeight"] = record.HeaderHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["TableGutterWidth"] = record.GutterWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -1751,7 +1889,13 @@ public class DatabaseStorageService
                 ["TableGridLinesColor"] = record.GridLinesColor,
                 ["TableSelectionColor"] = record.SelectionColor,
                 ["TableShowGridLines"] = record.ShowGridLines ? "true" : "false",
-                ["TableShowAlternatingRowColors"] = record.ShowAlternatingRowColors ? "true" : "false"
+                ["TableShowAlternatingRowColors"] = record.ShowAlternatingRowColors ? "true" : "false",
+                ["TableShowFormulaBar"] = record.ShowFormulaBar ? "true" : "false",
+                ["TableShowExcelColumnLetters"] = record.ShowExcelColumnLetters ? "true" : "false",
+                ["TableShowColumnDataTypes"] = record.ShowColumnDataTypes ? "true" : "false",
+                ["TableShowExcelStatusStats"] = record.ShowExcelStatusStats ? "true" : "false",
+                ["TableStripingMode"] = record.StripingMode,
+                ["TableGridLinesMode"] = record.GridLinesMode
             };
             await SaveSettingsBatchAsync(dict);
         }
