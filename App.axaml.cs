@@ -96,6 +96,15 @@ public partial class App : Application
                 });
             }
         }
+        else if (ApplicationLifetime is IActivityApplicationLifetime activityLifetime)
+        {
+            Task.Run(() => DatabaseStorageService.Instance.PreloadStartupDataAsync()).GetAwaiter().GetResult();
+
+            activityLifetime.MainViewFactory = () => new MainView
+            {
+                DataContext = new MainViewModel(),
+            };
+        }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleView)
         {
             Task.Run(() => DatabaseStorageService.Instance.PreloadStartupDataAsync()).GetAwaiter().GetResult();
