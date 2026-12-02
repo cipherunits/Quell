@@ -21,8 +21,10 @@
         <Border Classes="modal-dialog-card"
                 Background="{DynamicResource AppSurfaceBrush}"
                 Focusable="False"
-                Width="460"
-                HorizontalAlignment="Center" 
+                MaxWidth="460"
+                MaxHeight="680"
+                Margin="14"
+                HorizontalAlignment="Stretch"
                 VerticalAlignment="Center">
             <i:Interaction.Behaviors>
                 <b:GpuModalEntranceBehavior StartScale="0.93" DurationMs="200" />

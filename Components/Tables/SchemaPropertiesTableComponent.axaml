@@ -94,6 +94,7 @@
                     BorderBrush="{DynamicResource AppBorderBrush}" 
                     BorderThickness="0,0,0,1" 
                     Padding="6,4">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <Grid ColumnDefinitions="Auto, *, Auto">
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <Border Background="{DynamicResource AppAccentBrush}" CornerRadius="3" Padding="6,2" VerticalAlignment="Center">
@@ -105,7 +106,8 @@
                         <Border Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" CornerRadius="3" Padding="5,1" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Columns.Count, StringFormat='{}{0} columns'}" FontSize="10" Foreground="{DynamicResource AppTextMutedBrush}" VerticalAlignment="Center"/>
                         </Border>
-                        <TextBox Width="150" 
+                        <TextBox MinWidth="110"
+                                 MaxWidth="150"
                                  Height="25" 
                                  FontSize="11" 
                                  Padding="6,3" 
@@ -129,6 +131,7 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+                </ScrollViewer>
             </Border>
 
             <!-- 2. Schema Columns DataGrid with Alternating Columns (RowHeight=25) -->

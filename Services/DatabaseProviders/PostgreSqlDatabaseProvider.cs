@@ -81,7 +81,7 @@ public class PostgreSqlDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"PostgreSQL Error: {ex.Message.Trim()}",
+                    Message = $"PostgreSQL Error: {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };
@@ -92,7 +92,9 @@ public class PostgreSqlDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"Connection timed out after {sw.ElapsedMilliseconds} ms. Ensure PostgreSQL is running on port {config.Port}.",
+                    Message = DatabaseExceptionFormatter.Format(
+                        new TimeoutException($"Connection timed out after {sw.ElapsedMilliseconds} ms. Ensure PostgreSQL is reachable on port {config.Port}."),
+                        config),
                     LatencyMs = sw.ElapsedMilliseconds
                 };
             }
@@ -102,7 +104,7 @@ public class PostgreSqlDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"Connection failed ({sw.ElapsedMilliseconds} ms): {ex.Message.Trim()}",
+                    Message = $"Connection failed ({sw.ElapsedMilliseconds} ms): {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };

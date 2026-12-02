@@ -77,7 +77,7 @@ public class MySqlDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"MySQL Error ({ex.Number}): {ex.Message.Trim()}",
+                    Message = $"MySQL Error ({ex.Number}): {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };
@@ -88,7 +88,9 @@ public class MySqlDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"Connection timed out after {sw.ElapsedMilliseconds} ms. Ensure MySQL is running on port {config.Port}.",
+                    Message = DatabaseExceptionFormatter.Format(
+                        new TimeoutException($"Connection timed out after {sw.ElapsedMilliseconds} ms. Ensure MySQL is reachable on port {config.Port}."),
+                        config),
                     LatencyMs = sw.ElapsedMilliseconds
                 };
             }
@@ -98,7 +100,7 @@ public class MySqlDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"Connection failed ({sw.ElapsedMilliseconds} ms): {ex.Message.Trim()}",
+                    Message = $"Connection failed ({sw.ElapsedMilliseconds} ms): {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };

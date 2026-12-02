@@ -92,7 +92,7 @@ public class SqliteDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"SQLite error: {ex.Message.Trim()}",
+                    Message = $"SQLite error: {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };

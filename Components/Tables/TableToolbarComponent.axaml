@@ -14,10 +14,12 @@
             BorderBrush="{DynamicResource AppBorderBrush}" 
             BorderThickness="0,0,0,1" 
             Padding="6,2">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
         <Grid ColumnDefinitions="Auto, *, Auto">
             <!-- Left: Search Filter & Refresh -->
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBox Width="184" 
+                <TextBox MinWidth="120"
+                         MaxWidth="184"
                          Height="25" 
                          MinHeight="25"
                          FontSize="11.5" 
@@ -163,7 +165,7 @@
                 <Button Classes="classic-tool-btn" 
                         Height="23" 
                         Padding="6,2"
-                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}"
+                        Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}"
                         ToolTip.Tip="Export table rows (CSV, JSON, SQL, TSV)">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <ui:FASymbolIcon Symbol="Download" FontSize="11" VerticalAlignment="Center"/>
@@ -172,5 +174,6 @@
                 </Button>
             </StackPanel>
         </Grid>
+        </ScrollViewer>
     </Border>
 </UserControl>

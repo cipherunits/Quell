@@ -152,9 +152,10 @@
         <!-- Centered Dialog Card -->
         <Border Classes="modal-dialog-card"
                 Focusable="False"
-                Width="580"
+                MaxWidth="580"
                 MaxHeight="700"
-                HorizontalAlignment="Center"
+                Margin="12"
+                HorizontalAlignment="Stretch"
                 VerticalAlignment="Center">
             <i:Interaction.Behaviors>
                 <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
@@ -235,6 +236,8 @@
                                         Padding="8,2">
                                     <TextBlock Text="{Binding ConnectionPreviewSummary}"
                                                FontSize="10"
+                                               MaxWidth="185"
+                                               TextTrimming="CharacterEllipsis"
                                                FontFamily="{DynamicResource AppFontFamilyMonospace}"
                                                Foreground="{DynamicResource AppTextSecondaryBrush}"/>
                                 </Border>
@@ -244,7 +247,7 @@
                                 <ItemsControl ItemsSource="{Binding EngineOptions}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
-                                            <UniformGrid Rows="1" Columns="4" />
+                                            <UniformGrid x:Name="EngineUniformGrid" Rows="1" Columns="4" />
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>

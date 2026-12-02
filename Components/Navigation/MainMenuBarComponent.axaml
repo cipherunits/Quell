@@ -36,23 +36,23 @@
                     <MenuItem Header="File">
                         <MenuItem Header="Connect to Database..." 
                                   InputGesture="Ctrl+Shift+C"
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}" />
                         <MenuItem Header="Export Results to File..." 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}" />
                         <Separator />
                         <MenuItem Header="New Query" 
                                   InputGesture="Ctrl+N" 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Editor.AddTabCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Editor.AddTabCommand}" />
                         <MenuItem Header="Save" 
                                   InputGesture="Ctrl+S" 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SaveQueryCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SaveQueryCommand}" />
                         <Separator />
                         <MenuItem Header="Settings..." 
                                   InputGesture="Ctrl+," 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SettingsModal.OpenCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SettingsModal.OpenCommand}" />
                         <Separator />
                         <MenuItem Header="Exit" 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ExitCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExitCommand}" />
                     </MenuItem>
 
                     <!-- Edit Menu -->
@@ -70,46 +70,46 @@
                         <MenuItem Header="Object Explorer (Sidebar)" 
                                   InputGesture="Ctrl+B"
                                   HotKey="Ctrl+B"
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleSidebarCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleSidebarCommand}" />
                         <MenuItem Header="Output &amp; Results (Footer)" 
                                   InputGesture="Ctrl+J"
                                   HotKey="Ctrl+J"
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleFooterCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleFooterCommand}" />
                         <Separator />
                         <MenuItem Header="Integrated Terminal" 
                                   InputGesture="Ctrl+Oem3"
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ToggleTerminalCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleTerminalCommand}" />
                     </MenuItem>
 
                     <!-- Window / Workspace Menu (Restore Tabs & Panels) -->
                     <MenuItem Header="Window">
                         <MenuItem Header="Show Object Explorer" 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowSidebarCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ShowSidebarCommand}" />
                         <MenuItem Header="Show Output &amp; Results" 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ShowFooterCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ShowFooterCommand}" />
                         <Separator />
                         <MenuItem Header="Restore Footer Tabs">
                             <MenuItem Header="Results" 
-                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RestoreFooterTabCommand}" 
+                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RestoreFooterTabCommand}" 
                                       CommandParameter="Results" />
                             <MenuItem Header="Terminal" 
-                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RestoreFooterTabCommand}" 
+                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RestoreFooterTabCommand}" 
                                       CommandParameter="Terminal" />
                         </MenuItem>
                         <MenuItem Header="Restore Sidebar Tabs">
                             <MenuItem Header="Explorer" 
-                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RestoreSidebarTabCommand}" 
+                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RestoreSidebarTabCommand}" 
                                       CommandParameter="Explorer" />
                             <MenuItem Header="Databases" 
-                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RestoreSidebarTabCommand}" 
+                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RestoreSidebarTabCommand}" 
                                       CommandParameter="Databases" />
                             <MenuItem Header="History" 
-                                      Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RestoreSidebarTabCommand}" 
+                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RestoreSidebarTabCommand}" 
                                       CommandParameter="History" />
                         </MenuItem>
                         <Separator />
                         <MenuItem Header="Reset Window Layout" 
-                                  Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ResetLayoutCommand}" />
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ResetLayoutCommand}" />
                     </MenuItem>
 
                     <!-- Help Menu -->

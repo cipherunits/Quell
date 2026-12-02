@@ -724,7 +724,7 @@ public partial class ImportDataModalViewModel : ViewModelBase
 
         if (files.Count > 0)
         {
-            FilePath = files[0].Path.LocalPath;
+            FilePath = await Services.StorageFileResolver.ResolveReadableFilePathAsync(files[0], "SpreadsheetImports");
             await LoadSpreadsheetFileAsync(FilePath);
         }
     }

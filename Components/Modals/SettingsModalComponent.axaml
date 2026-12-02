@@ -20,12 +20,11 @@
 
         <!-- Centered Settings Dialog Card -->
         <Border Classes="modal-dialog-card"
-                Width="820" 
-                Height="620" 
-                MaxWidth="960"
-                MaxHeight="720"
-                HorizontalAlignment="Center" 
-                VerticalAlignment="Center"
+                MaxWidth="820"
+                MaxHeight="620"
+                Margin="12"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
                 Background="{DynamicResource AppSurfaceBrush}"
                 Focusable="False">
             <i:Interaction.Behaviors>
@@ -54,13 +53,21 @@
                     </Grid>
                 </Border>
 
-                <!-- 2. Main Two-Column Body -->
-                <Grid Grid.Row="1" ColumnDefinitions="190, *">
-                    <!-- Left Category Navigation Sidebar Component -->
-                    <components:SettingsCategoriesNavComponent Grid.Column="0" DataContext="{Binding}" />
+                <!-- 2. Main Responsive Two-Column / Stacked Body -->
+                <Grid x:Name="SettingsBodyGrid" Grid.Row="1" ColumnDefinitions="190, *" RowDefinitions="Auto, *">
+                    <!-- Left / Top Category Navigation Sidebar Component -->
+                    <components:SettingsCategoriesNavComponent x:Name="SettingsCategoriesNav"
+                                                               Grid.Column="0"
+                                                               Grid.Row="0"
+                                                               Grid.RowSpan="2"
+                                                               DataContext="{Binding}" />
 
-                    <!-- Right Category Settings Pane -->
-                    <ScrollViewer Grid.Column="1" Padding="20,16">
+                    <!-- Right / Bottom Category Settings Pane -->
+                    <ScrollViewer x:Name="SettingsContentScroll"
+                                  Grid.Column="1"
+                                  Grid.Row="0"
+                                  Grid.RowSpan="2"
+                                  Padding="18,14">
                         <Panel>
                             <!-- Category 1: Appearance & Color Theme -->
                             <StackPanel Spacing="16" IsVisible="{Binding IsAppearanceCategory}">

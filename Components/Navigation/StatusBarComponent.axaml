@@ -23,6 +23,9 @@
         <Style Selector="Button.get-update-status-btn:pointerover">
             <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
         </Style>
+        <Style Selector="UserControl.responsive-mobile TextBlock.status-secondary-meta">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
     </UserControl.Styles>
 
     <!-- Modern Desktop Status Bar Component -->
@@ -76,11 +79,13 @@
 
             <!-- Right: Document & Server Metadata -->
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                <TextBlock Text="Ln 1, Col 1" 
+                <TextBlock Classes="status-secondary-meta"
+                           Text="Ln 1, Col 1" 
                            Foreground="{DynamicResource AppTextMutedBrush}" 
                            FontSize="11" 
                            VerticalAlignment="Center"/>
-                <TextBlock Text="UTF-8" 
+                <TextBlock Classes="status-secondary-meta"
+                           Text="UTF-8" 
                            Foreground="{DynamicResource AppTextMutedBrush}" 
                            FontSize="11" 
                            VerticalAlignment="Center"/>

@@ -194,7 +194,7 @@ public partial class ExportDataModalViewModel : ViewModelBase
 
         if (file != null)
         {
-            FilePath = file.Path.LocalPath;
+            FilePath = Services.StorageFileResolver.ResolveWritableFilePath(file, $"{suggestedName}.{ext}");
         }
     }
 }

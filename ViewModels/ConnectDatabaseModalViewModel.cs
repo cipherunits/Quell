@@ -80,12 +80,18 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
     [ObservableProperty]
     private string _authType = "SQL Server Authentication";
 
-    public ObservableCollection<string> AuthTypes { get; } = new()
-    {
-        "SQL Server Authentication",
-        "Windows Authentication",
-        "Microsoft Entra (Azure AD)"
-    };
+    public ObservableCollection<string> AuthTypes { get; } = OperatingSystem.IsAndroid()
+        ? new()
+        {
+            "SQL Server Authentication",
+            "Microsoft Entra (Azure AD)"
+        }
+        : new()
+        {
+            "SQL Server Authentication",
+            "Windows Authentication",
+            "Microsoft Entra (Azure AD)"
+        };
 
     [ObservableProperty]
     private string _username = "sa";
@@ -128,7 +134,7 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
 
     public bool IsFileBased => SelectedDatabaseType == DatabaseType.SQLite;
     public bool IsServerBased => SelectedDatabaseType != DatabaseType.SQLite;
-    public bool SupportsWindowsAuth => SelectedDatabaseType == DatabaseType.MSSQL;
+    public bool SupportsWindowsAuth => SelectedDatabaseType == DatabaseType.MSSQL && !OperatingSystem.IsAndroid();
     public bool SupportsTrustCertificate => SelectedDatabaseType == DatabaseType.MSSQL;
     public bool IsCredentialsEnabled => AuthType != "Windows Authentication" || IsFileBased;
 
@@ -229,7 +235,7 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
 
         if (files.Count > 0)
         {
-            FilePath = files[0].Path.LocalPath;
+            FilePath = await StorageFileResolver.ResolveReadableFilePathAsync(files[0], "SqliteImports");
         }
     }
 
@@ -399,7 +405,7 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Connection failed: {ex.Message}";
+            StatusMessage = $"Connection failed: {DatabaseExceptionFormatter.Format(ex, BuildCurrentConfig())}";
             IsSuccess = false;
         }
         finally
@@ -456,7 +462,7 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Error: {ex.Message}";
+            StatusMessage = $"Error: {DatabaseExceptionFormatter.Format(ex, BuildCurrentConfig())}";
             IsSuccess = false;
         }
         finally

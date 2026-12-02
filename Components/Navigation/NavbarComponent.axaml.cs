@@ -66,6 +66,7 @@ public partial class NavbarComponent : UserControl
         Classes.Set("responsive-medium", width < thresholdMedium);
         Classes.Set("responsive-compact", width < thresholdCompact);
         Classes.Set("responsive-minimal", width < thresholdMinimal);
+        Classes.Set("responsive-mobile", width < 600);
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -204,8 +205,10 @@ public partial class NavbarComponent : UserControl
     {
         base.OnAttachedToVisualTree(e);
         UpdateGpuModeClass();
+        var topLevel = TopLevel.GetTopLevel(this);
+        Classes.Set("single-view-mode", topLevel is not Window);
         UpdateResponsiveLayout(Bounds.Width);
-        if (TopLevel.GetTopLevel(this) is Window win)
+        if (topLevel is Window win)
         {
             _hostWindow = win;
             win.PropertyChanged += OnWindowPropertyChanged;
@@ -301,7 +304,8 @@ public partial class NavbarComponent : UserControl
     private void OnDatabaseSwitcherFlyoutOpened(object? sender, EventArgs e)
     {
         var mainVm = TopLevel.GetTopLevel(this)?.DataContext as MainViewModel
-            ?? _hostWindow?.DataContext as MainViewModel;
+            ?? _hostWindow?.DataContext as MainViewModel
+            ?? this.FindAncestorOfType<Quell.Views.MainView>()?.DataContext as MainViewModel;
         var panel = this.FindControl<Border>("DatabaseSwitcherFlyoutPanel");
         if (panel != null && mainVm != null)
         {

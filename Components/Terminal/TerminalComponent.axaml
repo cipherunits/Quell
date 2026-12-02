@@ -249,7 +249,7 @@
 
                     <!-- Maximize / Restore Terminal -->
                     <Button Classes="terminal-action-btn"
-                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Footer.ToggleMaximizeCommand}"
+                            Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Footer.ToggleMaximizeCommand}"
                             ToolTip.Tip="Toggle Terminal Fullscreen / Maximize">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                             <ui:FASymbolIcon Symbol="FullScreen" FontSize="11" Foreground="#F59E0B" />
@@ -279,6 +279,7 @@
             <!-- Modern Hero Empty State when no sessions exist -->
             <Border IsVisible="{Binding !Sessions.Count}"
                     Background="{DynamicResource AppWorkspaceBrush}">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" MaxWidth="540">
                     <!-- Icon & Titles -->
                     <StackPanel Spacing="6" HorizontalAlignment="Center">
@@ -357,7 +358,7 @@
                                 Classes="quick-launch-card"
                                 Margin="4">
                             <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SettingsModal.OpenCommand}" CommandParameter="{x:Null}">
+                                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SettingsModal.OpenCommand}" CommandParameter="{x:Null}">
                                 <Grid ColumnDefinitions="Auto, *">
                                     <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AppSurfaceMutedBrush}" Margin="0,0,10,0">
                                         <ui:FASymbolIcon Symbol="Settings" FontSize="14" Foreground="#F59E0B" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -371,6 +372,7 @@
                         </Border>
                     </Grid>
                 </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
     </Grid>

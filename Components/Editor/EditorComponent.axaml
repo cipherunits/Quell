@@ -40,7 +40,7 @@
                         <ae:TextEditor.ContextMenu>
                             <ContextMenu>
                                 <MenuItem Header="Run Active Query" InputGesture="F5"
-                                          Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ExecuteQueryCommand}" />
+                                          Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExecuteQueryCommand}" />
                                 <MenuItem Header="Run Selection in Terminal" InputGesture="Ctrl+Shift+Enter"
                                           Click="OnRunInTerminalClicked" />
                                 <Separator />

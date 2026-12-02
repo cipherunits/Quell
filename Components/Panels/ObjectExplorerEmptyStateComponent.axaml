@@ -21,7 +21,7 @@
                        HorizontalAlignment="Center" 
                        TextAlignment="Center"/>
             <Button Classes="quell-btn-primary" 
-                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}" 
+                    Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}" 
                     HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <ui:FASymbolIcon Symbol="Link" FontSize="11" Foreground="White" VerticalAlignment="Center"/>

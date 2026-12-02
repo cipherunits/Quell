@@ -50,6 +50,10 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
 
         if (string.Equals(config.AuthType, "Windows Authentication", StringComparison.OrdinalIgnoreCase))
         {
+            if (OperatingSystem.IsAndroid())
+            {
+                throw new PlatformNotSupportedException("Windows Authentication is only supported on Windows. Please choose SQL Server Authentication on Android.");
+            }
             builder.IntegratedSecurity = true;
         }
         else
@@ -98,7 +102,7 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"SQL Server Error ({ex.Number}): {ex.Message.Trim()}",
+                    Message = $"SQL Server Error ({ex.Number}): {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };
@@ -109,7 +113,9 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"Connection timed out after {sw.ElapsedMilliseconds} ms. Ensure the SQL Server instance is running and port {config.Port} is open.",
+                    Message = DatabaseExceptionFormatter.Format(
+                        new TimeoutException($"Connection timed out after {sw.ElapsedMilliseconds} ms. Ensure SQL Server is reachable on port {config.Port}."),
+                        config),
                     LatencyMs = sw.ElapsedMilliseconds
                 };
             }
@@ -119,7 +125,7 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
                 return new ConnectionTestResult
                 {
                     Success = false,
-                    Message = $"Connection failed ({sw.ElapsedMilliseconds} ms): {ex.Message.Trim()}",
+                    Message = $"Connection failed ({sw.ElapsedMilliseconds} ms): {DatabaseExceptionFormatter.Format(ex, config)}",
                     LatencyMs = sw.ElapsedMilliseconds,
                     Exception = ex
                 };

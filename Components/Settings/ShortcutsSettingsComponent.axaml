@@ -49,17 +49,17 @@
         <Separator Background="{DynamicResource AppBorderBrush}" Margin="0,2"/>
 
         <!-- Search Bar and Filter Pills -->
-        <Grid ColumnDefinitions="*, Auto">
-            <TextBox Grid.Column="0" 
+        <Grid RowDefinitions="Auto, Auto" RowSpacing="8">
+            <TextBox Grid.Row="0" 
                      Text="{Binding ShortcutSearchFilter}" 
                      PlaceholderText="Search shortcuts by name or keys..."
                      Classes="classic-search-box"
                      FontSize="11"
-                     Padding="8,6"
-                     Margin="0,0,8,0"/>
+                     Padding="8,6"/>
 
             <!-- Unified Segmented Filter Tabs (All / Query / Editor / Panels) -->
-            <Border Grid.Column="1" Classes="quell-segmented-track" VerticalAlignment="Center" MinWidth="230">
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <Border Classes="quell-segmented-track" VerticalAlignment="Center" HorizontalAlignment="Left" MinWidth="220">
                 <UniformGrid Rows="1" Columns="4">
                     <Button Classes="quell-segmented-tab"
                             Classes.active="{Binding IsAllShortcutsCategory}"
@@ -87,6 +87,7 @@
                     </Button>
                 </UniformGrid>
             </Border>
+            </ScrollViewer>
         </Grid>
 
         <!-- Shortcuts List -->

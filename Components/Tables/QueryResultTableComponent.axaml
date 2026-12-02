@@ -312,19 +312,11 @@
                         </DataGridTemplateColumn.Header>
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:QueryResultRow">
-                                <Grid ColumnDefinitions="*, Auto" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                    <TextBlock Grid.Column="0" 
-                                               Text="{Binding RowIndex}" 
-                                               FontSize="{DynamicResource AppTableCellFontSize}" 
-                                               FontWeight="SemiBold" 
-                                               HorizontalAlignment="Center" 
-                                               VerticalAlignment="Center"/>
-                                    <Border Grid.Column="1" 
-                                            Width="1" 
-                                            Background="{DynamicResource AppTableDividerBrush}" 
-                                            HorizontalAlignment="Right" 
-                                            VerticalAlignment="Stretch"/>
-                                </Grid>
+                                <TextBlock Text="{Binding RowIndex}" 
+                                           FontSize="{DynamicResource AppTableCellFontSize}" 
+                                           FontWeight="SemiBold" 
+                                           HorizontalAlignment="Center" 
+                                           VerticalAlignment="Center"/>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>

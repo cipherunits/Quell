@@ -19,8 +19,9 @@
         <!-- Centered Dialog Window Card -->
         <Border Classes="modal-dialog-card"
                 Focusable="False"
-                Width="420"
-                HorizontalAlignment="Center" 
+                MaxWidth="420"
+                Margin="14"
+                HorizontalAlignment="Stretch"
                 VerticalAlignment="Center">
             <i:Interaction.Behaviors>
                 <b:GpuModalEntranceBehavior StartScale="0.93" DurationMs="220" />

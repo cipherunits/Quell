@@ -24,9 +24,10 @@
         <!-- 2. Centered Modal Dialog Card -->
         <Border Classes="modal-dialog-card"
                 Focusable="False"
-                Width="560"
+                MaxWidth="560"
                 MaxHeight="620"
-                HorizontalAlignment="Center" 
+                Margin="12"
+                HorizontalAlignment="Stretch"
                 VerticalAlignment="Center">
             <i:Interaction.Behaviors>
                 <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
@@ -224,7 +225,7 @@
                                             <Border BorderBrush="{DynamicResource AppBorderBrush}" 
                                                     BorderThickness="0,0,0,1" 
                                                     Padding="10,6">
-                                                <Grid ColumnDefinitions="160, *, Auto">
+                                                <Grid ColumnDefinitions="110, *, Auto">
                                                     
                                                     <!-- Field Name + Indicators -->
                                                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
