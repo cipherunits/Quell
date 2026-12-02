@@ -149,11 +149,13 @@
     // Linux
     const linuxBox = document.getElementById("downloads-linux");
     const linuxDeb = pickAsset(assets, (n) => n.endsWith(".deb"));
+    const linuxArch = pickAsset(assets, (n) => n.endsWith(".pkg.tar.zst"));
     const linuxTar = pickAsset(assets, (n) => n.includes("linux") && n.endsWith(".tar.gz"));
-    if (linuxBox && (linuxDeb || linuxTar)) {
+    if (linuxBox && (linuxDeb || linuxArch || linuxTar)) {
       linuxBox.innerHTML = "";
       if (linuxDeb) linuxBox.appendChild(makeAssetButton("Debian / Ubuntu (.deb)", linuxDeb.browser_download_url, linuxDeb.size, true));
-      if (linuxTar) linuxBox.appendChild(makeAssetButton("Portable Archive (.tar.gz)", linuxTar.browser_download_url, linuxTar.size, !linuxDeb));
+      if (linuxArch) linuxBox.appendChild(makeAssetButton("Arch Linux (.pkg.tar.zst)", linuxArch.browser_download_url, linuxArch.size, !linuxDeb));
+      if (linuxTar) linuxBox.appendChild(makeAssetButton("Portable Archive (.tar.gz)", linuxTar.browser_download_url, linuxTar.size, !linuxDeb && !linuxArch));
     }
   }
 

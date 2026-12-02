@@ -227,7 +227,7 @@ jobs:
   # 4. LINUX BUILD & DEBIAN/UBUNTU INSTALLER PACKAGING
   # ---------------------------------------------------------------------------
   build-linux:
-    name: Build Linux (.deb Installer & Portable .tar.gz)
+    name: Build Linux (.deb, Arch .pkg.tar.zst & .tar.gz)
     needs: [verify, version]
     if: needs.version.outputs.should_release == 'true'
     runs-on: ubuntu-latest
@@ -257,10 +257,18 @@ jobs:
           -p:InformationalVersion=${{ env.VERSION }}
           -o ./publish/linux-x64
 
+      - name: Install Arch Linux Packaging Tools
+        run: sudo apt-get update && sudo apt-get install -y libarchive-tools zstd
+
       - name: Package Debian Installer (.deb)
         run: |
           chmod +x packaging/linux/build-deb.sh
           ./packaging/linux/build-deb.sh ${{ env.VERSION }} ./publish/linux-x64 ./dist/linux
+
+      - name: Package Arch Linux Package (.pkg.tar.zst)
+        run: |
+          chmod +x packaging/arch/build-arch.sh
+          ./packaging/arch/build-arch.sh ${{ env.VERSION }} ./publish/linux-x64 ./dist/linux
 
       - name: Create Portable .tar.gz Package
         run: |

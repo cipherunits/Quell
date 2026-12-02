@@ -87,8 +87,8 @@ a {
 }
 
 .brand-icon {
-  border-radius: 8px;
-  box-shadow: var(--shadow-sm);
+  display: block;
+  object-fit: contain;
 }
 
 .brand-name {
