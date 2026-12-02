@@ -89,11 +89,11 @@
         <!-- Centered Dialog Card -->
         <Border Classes="modal-dialog-card"
                 Focusable="False"
-                Width="1120" MaxWidth="1600"
-                Height="720" MaxHeight="950"
-                Margin="20"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center">
+                MaxWidth="1120"
+                MaxHeight="720"
+                Margin="12"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch">
             <i:Interaction.Behaviors>
                 <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
             </i:Interaction.Behaviors>

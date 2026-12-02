@@ -8,4 +8,13 @@ public partial class StatusBarComponent : UserControl
     {
         InitializeComponent();
     }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        if (e.NewSize.Width > 0)
+        {
+            Classes.Set("responsive-mobile", e.NewSize.Width < 520);
+        }
+    }
 }

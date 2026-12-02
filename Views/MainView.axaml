@@ -7,72 +7,86 @@
              x:DataType="vm:MainViewModel"
              Background="{DynamicResource AppBackgroundBrush}">
 
-    <!-- Cross-Platform View (Mobile & Single-View Layout) -->
+    <!-- Cross-Platform View (Responsive Mobile, Tablet & Single-View Layout) -->
     <Grid RowDefinitions="Auto, *, Auto">
-        
+
         <!-- 1. FIXED TOP NAVBAR -->
         <components:NavbarComponent x:Name="MainNavbar" Grid.Row="0" DataContext="{Binding Navbar}" />
 
         <!-- 2. MAIN DYNAMIC WORKSPACE (Sidebar + Editor + Footer) -->
         <Grid x:Name="MainGrid" Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <!-- Resizable Sidebar Column (Min: 160px, Max: 450px) -->
-                <ColumnDefinition Width="240" MinWidth="160" MaxWidth="450" />
+                <!-- Resizable Sidebar Column (Rail: 48-56px, Expanded: 220-450px, Mobile Overlay: 48px rail) -->
+                <ColumnDefinition Width="56" MinWidth="0" MaxWidth="450" />
                 <ColumnDefinition Width="Auto" />
                 <!-- Center Dynamic Workspace Column (Takes remaining width: *) -->
-                <ColumnDefinition Width="*" MinWidth="300" />
+                <ColumnDefinition Width="*" MinWidth="120" />
             </Grid.ColumnDefinitions>
-            
-            <!-- LEFT RESIZABLE SIDEBAR -->
-            <components:SidebarComponent Grid.Column="0" 
-                                         DataContext="{Binding Sidebar}" />
 
-            <!-- VERTICAL DRAG SPLITTER FOR SIDEBAR -->
-            <GridSplitter x:Name="SidebarSplitter"
-                          Grid.Column="1" 
-                          Width="4" 
-                          ResizeDirection="Columns" 
-                          ResizeBehavior="PreviousAndNext" 
-                          Cursor="SizeWestEast" 
-                          IsVisible="{Binding Sidebar.IsVisible}" />
-
-            <!-- CENTER & FOOTER WORKSPACE -->
+            <!-- CENTER & FOOTER WORKSPACE (Declared before overlay sidebar so mobile drawer paints above it) -->
             <Grid x:Name="CenterGrid" Grid.Column="2">
                 <Grid.RowDefinitions>
                     <!-- Center Document Canvas (Takes remaining height: *) -->
-                    <RowDefinition Height="*" MinHeight="180" />
+                    <RowDefinition Height="*" MinHeight="100" />
                     <RowDefinition Height="Auto" />
-                    <!-- Resizable Bottom Output Panel (Compact Default: 140px, Min: 70px, Max: 450px) -->
-                    <RowDefinition Height="140" MinHeight="70" MaxHeight="450" />
+                    <!-- Resizable Bottom Output Panel -->
+                    <RowDefinition Height="220" MinHeight="80" MaxHeight="700" />
                 </Grid.RowDefinitions>
-                
+
                 <!-- CENTER DOCUMENT CANVAS -->
                 <components:EditorComponent x:Name="MainEditor" Grid.Row="0" DataContext="{Binding Editor}" />
 
                 <!-- HORIZONTAL DRAG SPLITTER FOR FOOTER -->
                 <GridSplitter x:Name="FooterSplitter"
-                              Grid.Row="1" 
-                              Height="4" 
-                              ResizeDirection="Rows" 
-                              ResizeBehavior="PreviousAndNext" 
-                              Cursor="SizeNorthSouth" 
+                              Grid.Row="1"
+                              Height="4"
+                              ResizeDirection="Rows"
+                              ResizeBehavior="PreviousAndNext"
+                              Cursor="SizeNorthSouth"
                               IsVisible="{Binding Footer.IsVisible}" />
 
                 <!-- BOTTOM OUTPUT TOOL WINDOW -->
-                <components:FooterComponent Grid.Row="2" 
+                <components:FooterComponent Grid.Row="2"
                                             DataContext="{Binding Footer}" />
             </Grid>
+
+            <!-- VERTICAL DRAG SPLITTER FOR SIDEBAR -->
+            <GridSplitter x:Name="SidebarSplitter"
+                          Grid.Column="1"
+                          Width="4"
+                          ResizeDirection="Columns"
+                          ResizeBehavior="PreviousAndNext"
+                          Cursor="SizeWestEast"
+                          IsVisible="{Binding Sidebar.IsExpanded}" />
+
+            <!-- MOBILE DRAWER BACKDROP (Visible only on compact viewports when Sidebar is expanded) -->
+            <Border x:Name="SidebarOverlayBackdrop"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="3"
+                    ZIndex="50"
+                    Background="{DynamicResource AppModalOverlayBrush}"
+                    IsVisible="False"
+                    PointerPressed="OnSidebarBackdropPressed" />
+
+            <!-- LEFT RESIZABLE / SLIDE-OVER SIDEBAR -->
+            <components:SidebarComponent x:Name="MainSidebar"
+                                         Grid.Column="0"
+                                         ZIndex="51"
+                                         DataContext="{Binding Sidebar}" />
         </Grid>
 
         <!-- 3. FIXED BOTTOM STATUS BAR -->
-        <components:StatusBarComponent Grid.Row="2" />
+        <components:StatusBarComponent x:Name="MainStatusBar" Grid.Row="2" />
 
         <!-- 4. MODAL DIALOGS OVERLAYS (Top-level ZIndex & Full Viewport) -->
         <components:ConnectDatabaseModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="100" DataContext="{Binding ConnectModal}" />
         <components:ConfirmActionModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="101" DataContext="{Binding ConfirmModal}" />
         <components:ExportDataModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="102" DataContext="{Binding ExportModal}" />
         <components:SettingsModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="103" DataContext="{Binding SettingsModal}" />
+        <components:EditCellModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="104" DataContext="{Binding SampleQueryResult.EditCellModal}" />
         <components:DatabaseDiagramModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="105" DataContext="{Binding DiagramModal}" />
         <components:UpdateModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="106" DataContext="{Binding UpdateModal}" />
+        <components:ImportDataModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="107" DataContext="{Binding ImportModal}" />
+        <components:ForeignKeyInspectorModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="108" DataContext="{Binding SampleQueryResult.ForeignKeyInspectorModal}" />
     </Grid>
 </UserControl>

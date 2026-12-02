@@ -39,6 +39,59 @@ sealed class Program
             }
             Console.WriteLine("[Success] Splash Screen window sizing, background, and focus suppression verified!");
 
+            // 0b. Verify Responsive Mobile & Tablet Layout (MainView, Navbar, SettingsModal) on UI Thread
+            Console.WriteLine("\n[Action] Verifying Responsive Mobile & Tablet Layout (MainView, Navbar, SettingsModal)...");
+            var mobileVm = new Quell.ViewModels.MainViewModel();
+            var mainView = new Quell.Views.MainView { DataContext = mobileVm };
+            mainView.UpdateResponsiveViewport(390, 844);
+            if (!mainView.IsCompactViewport || !mainView.Classes.Contains("compact-viewport"))
+            {
+                throw new Exception("MainView did not engage compact-viewport mode at 390px width!");
+            }
+
+            mobileVm.Sidebar.IsVisible = true;
+            mobileVm.Sidebar.IsDockExpanded = true;
+            mainView.UpdateSidebarLayout(390);
+            if (!mainView.SidebarOverlayBackdrop.IsVisible || Avalonia.Controls.Grid.GetColumnSpan(mainView.MainSidebar) != 3 || mainView.MainGrid.ColumnDefinitions[0].Width.Value != 48)
+            {
+                throw new Exception("Mobile Sidebar overlay drawer did not activate properly at 390px!");
+            }
+
+            mobileVm.Sidebar.IsDockExpanded = false;
+            mobileVm.Sidebar.IsPinned = false;
+            mainView.UpdateSidebarLayout(390);
+            if (mainView.SidebarOverlayBackdrop.IsVisible || Avalonia.Controls.Grid.GetColumnSpan(mainView.MainSidebar) != 1)
+            {
+                throw new Exception("Mobile Sidebar overlay drawer failed to collapse cleanly!");
+            }
+
+            mainView.MainNavbar.UpdateResponsiveLayout(390);
+            if (!mainView.MainNavbar.Classes.Contains("responsive-mobile"))
+            {
+                throw new Exception("NavbarComponent did not apply responsive-mobile class at 390px!");
+            }
+
+            mainView.UpdateResponsiveViewport(960, 1200);
+            if (mainView.IsCompactViewport || mainView.Classes.Contains("compact-viewport"))
+            {
+                throw new Exception("MainView failed to restore desktop/tablet layout at 960px!");
+            }
+
+            var settingsModalTest = new Quell.Components.SettingsModalComponent { DataContext = mobileVm.SettingsModal };
+            settingsModalTest.UpdateResponsiveLayout(390);
+            if (!settingsModalTest.SettingsCategoriesNav.Classes.Contains("compact-horizontal"))
+            {
+                throw new Exception("SettingsModal did not switch to compact-horizontal category bar at 390px!");
+            }
+            settingsModalTest.UpdateResponsiveLayout(820);
+            if (settingsModalTest.SettingsCategoriesNav.Classes.Contains("compact-horizontal"))
+            {
+                throw new Exception("SettingsModal failed to restore vertical category sidebar at 820px!");
+            }
+            mainView.DataContext = null;
+            settingsModalTest.DataContext = null;
+            Console.WriteLine("[Success] Responsive Mobile (390x844) & Tablet/Desktop (960x1200) layout verification passed!");
+
             Console.WriteLine($"[Initial State]");
             Console.WriteLine($"Sidebar: Visible={vm.Sidebar.IsVisible}, ColWidth={window.MainGrid.ColumnDefinitions[0].Width}");
             Console.WriteLine($"Footer: Visible={vm.Footer.IsVisible}, RowHeight={window.CenterGrid.RowDefinitions[2].Height}");
@@ -3103,7 +3156,7 @@ sealed class Program
             }
             Console.WriteLine("[Success] Right-Click ContextMenuService, Unified Cell Menu & Option C Paste verification passed!");
 
-            Console.WriteLine("\n>>> ALL TESTS (LAYOUT, TABLES, MODALS, TABS, SQL AUTOCOMPLETE, MULTI-DIALECT SQLITE, VECTOR ICONS, SPLASH SCREEN, STORAGE, DYNAMIC DATABASE PROVIDERS, ISOLATED STARTUP, HIERARCHICAL TREE VIEW, REAL QUERY, TARGET DATABASE ROUTING, DISCONNECT/DELETE, GRAPHICAL FOOTER CELL UPDATE, PRIMARY KEY NEUTRAL STYLING, MULTI-ROW BATCH DELETION, MULTI-COLUMN DROP, FOOTER REFRESH/FILTER, SIMULTANEOUS BATCH CELL EDITING, FOREIGN KEY NAVIGATION, REAL DB METADATA PK/FK & ZERO HEURISTICS, HARDWARE GPU/CPU RENDERING PIPELINE, XAML.BEHAVIORS GPU ANIMATIONS, INTEGRATED TERMINAL, VISUAL EXCEL DATA IMPORT WIZARD & RIGHT-CLICK CONTEXT MENU INFRASTRUCTURE) PASSED! <<<");
+            Console.WriteLine("\n>>> ALL TESTS (LAYOUT, TABLES, MODALS, TABS, SQL AUTOCOMPLETE, MULTI-DIALECT SQLITE, VECTOR ICONS, SPLASH SCREEN, STORAGE, DYNAMIC DATABASE PROVIDERS, ISOLATED STARTUP, HIERARCHICAL TREE VIEW, REAL QUERY, TARGET DATABASE ROUTING, DISCONNECT/DELETE, GRAPHICAL FOOTER CELL UPDATE, PRIMARY KEY NEUTRAL STYLING, MULTI-ROW BATCH DELETION, MULTI-COLUMN DROP, FOOTER REFRESH/FILTER, SIMULTANEOUS BATCH CELL EDITING, FOREIGN KEY NAVIGATION, REAL DB METADATA PK/FK & ZERO HEURISTICS, HARDWARE GPU/CPU RENDERING PIPELINE, XAML.BEHAVIORS GPU ANIMATIONS, INTEGRATED TERMINAL, VISUAL EXCEL DATA IMPORT WIZARD, RIGHT-CLICK CONTEXT MENU INFRASTRUCTURE & MOBILE RESPONSIVE LAYOUT) PASSED! <<<");
             return;
         }
 

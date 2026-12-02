@@ -345,6 +345,43 @@
         <Style Selector="UserControl.responsive-minimal Button.disconnect-btn">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
+
+        <!-- 4. Mobile Breakpoint (< 600px): Phone-sized layout without overflow -->
+        <Style Selector="UserControl.responsive-mobile TextBlock.app-title-text">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Border.navbar-brand-sep">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Border.navbar-tools-sep">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile StackPanel.conn-badge-panel">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Button.new-tab-btn">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Button.save-query-btn">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Button.disconnect-btn">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile TextBlock.db-active-target-name">
+            <Setter Property="MaxWidth" Value="96"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Button.db-switcher-btn">
+            <Setter Property="Padding" Value="6,0"/>
+        </Style>
+        <Style Selector="UserControl.responsive-mobile Border.nav-menu-bar-container.menu-open">
+            <Setter Property="MaxWidth" Value="180"/>
+        </Style>
+
+        <!-- 5. Single-View / Mobile OS Mode: Hide desktop window chrome buttons -->
+        <Style Selector="UserControl.single-view-mode StackPanel.win-controls-panel">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
     </UserControl.Styles>
 
     <!-- Unified Modern Desktop IDE Custom Title Bar & Navigation Bar (Height: 36px) -->
@@ -375,7 +412,7 @@
                            VerticalAlignment="Center" 
                            Margin="0,0,6,0"/>
 
-                <Border Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="2,0,4,0" VerticalAlignment="Center"/>
+                <Border Classes="navbar-brand-sep" Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="2,0,4,0" VerticalAlignment="Center"/>
 
                 <!-- Hamburger Menu Toggle Button (Hardware-Accelerated Icon Motion) -->
                 <Button x:Name="HamburgerButton"
@@ -396,6 +433,7 @@
                         Classes="nav-menu-bar-container"
                         ClipToBounds="True"
                         VerticalAlignment="Center">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <Menu x:Name="NavMenuBar" 
                           Classes="navbar-menu-strip" 
                           Background="Transparent" 
@@ -663,6 +701,7 @@
                             <MenuItem Header="About Quell" />
                         </MenuItem>
                     </Menu>
+                    </ScrollViewer>
                 </Border>
             </StackPanel>
 
@@ -670,7 +709,7 @@
             <Grid Grid.Column="1" ColumnDefinitions="Auto, *" VerticalAlignment="Stretch" Margin="6,0">
                 <!-- Action Tools Strip (Adapts gracefully across responsive breakpoints) -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Border Width="1" Height="16" Background="{DynamicResource AppBorderBrush}" Margin="2,0,6,0" VerticalAlignment="Center"/>
+                    <Border Classes="navbar-tools-sep" Width="1" Height="16" Background="{DynamicResource AppBorderBrush}" Margin="2,0,6,0" VerticalAlignment="Center"/>
 
                     <!-- Run Query Button (Accent Primary) -->
                     <Button Classes="run-query-btn"
@@ -692,7 +731,7 @@
                     </Button>
 
                     <!-- New Query Tab Button -->
-                    <Button Classes="titlebar-action-btn"
+                    <Button Classes="titlebar-action-btn new-tab-btn"
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Editor.AddTabCommand}"
                             ToolTip.Tip="Open New Query Tab (Ctrl+N)">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -702,7 +741,7 @@
                     </Button>
 
                     <!-- Save Query Button -->
-                    <Button Classes="titlebar-action-btn"
+                    <Button Classes="titlebar-action-btn save-query-btn"
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SaveQueryCommand}"
                             ToolTip.Tip="Save Query to SQLite Storage (Ctrl+S)">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -711,7 +750,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Border Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="4,0" VerticalAlignment="Center"/>
+                    <Border Classes="navbar-tools-sep" Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="4,0" VerticalAlignment="Center"/>
 
                     <!-- Database Switcher Pill (Panel D from 04 design) -->
                     <Button x:Name="DatabaseSwitcherButton"
@@ -863,7 +902,8 @@
                             <Ellipse Width="7" Height="7"
                                      Fill="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetStatusDotColor}"
                                      VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetName}"
+                            <TextBlock Classes="db-active-target-name"
+                                       Text="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetName}"
                                        FontSize="12"
                                        FontWeight="Medium"
                                        Foreground="{DynamicResource AppTextPrimaryBrush}"
@@ -896,7 +936,7 @@
                         </StackPanel>
                     </Button>
 
-                    <Border Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="4,0" VerticalAlignment="Center"/>
+                    <Border Classes="navbar-tools-sep" Width="1" Height="14" Background="{DynamicResource AppBorderBrush}" Margin="4,0" VerticalAlignment="Center"/>
 
                     <!-- Connect Button (x:Name="ConnectButton" preserved for verification suite) -->
                     <Button x:Name="ConnectButton"
@@ -942,8 +982,8 @@
                 </Border>
             </StackPanel>
 
-            <!-- 4. Far Right: Native-Style Window Control Buttons (Minimize, Maximize/Restore, Close - ALWAYS Pinned & Visible) -->
-            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Stretch">
+            <!-- 4. Far Right: Native-Style Window Control Buttons (Minimize, Maximize/Restore, Close - Hidden in Single-View/Android) -->
+            <StackPanel x:Name="WindowControlsPanel" Classes="win-controls-panel" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Stretch">
                 <!-- Minimize Button -->
                 <Button x:Name="MinimizeButton"
                         Classes="win-control-btn"

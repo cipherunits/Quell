@@ -31,15 +31,36 @@
             <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}" />
         </Style>
+
+        <!-- Compact Mobile Mode: Horizontal scrollable pill bar at top -->
+        <Style Selector="UserControl.compact-horizontal Border.settings-nav-container">
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="8,6" />
+        </Style>
+        <Style Selector="UserControl.compact-horizontal StackPanel.settings-nav-stack">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+        <Style Selector="UserControl.compact-horizontal TextBlock.settings-nav-heading">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="UserControl.compact-horizontal Button.nav-cat-btn">
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
     </UserControl.Styles>
 
     <!-- Reusable Categories Navigation Sidebar Component for Settings Dialog -->
-    <Border Background="{DynamicResource AppSurfaceMutedBrush}" 
+    <Border Classes="settings-nav-container"
+            Background="{DynamicResource AppSurfaceMutedBrush}" 
             BorderBrush="{DynamicResource AppBorderBrush}" 
             BorderThickness="0,0,1,0" 
             Padding="8,12">
-        <StackPanel Spacing="4">
-            <TextBlock Text="PREFERENCES" 
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <StackPanel Classes="settings-nav-stack" Spacing="4">
+            <TextBlock Classes="settings-nav-heading"
+                       Text="PREFERENCES" 
                        FontSize="10" 
                        FontWeight="Bold" 
                        Foreground="{DynamicResource AppTextMutedBrush}" 
@@ -174,5 +195,6 @@
                 </Grid>
             </Button>
         </StackPanel>
+        </ScrollViewer>
     </Border>
 </UserControl>

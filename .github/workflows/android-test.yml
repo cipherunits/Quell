@@ -1,0 +1,86 @@
+name: Android Test Build (.apk)
+
+on:
+  push:
+    branches:
+      - 'test/*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: Verify Core Build & Responsive Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore Dependencies
+        run: dotnet restore Quell.csproj
+
+      - name: Build Core Project
+        run: dotnet build Quell.csproj --configuration Release --no-restore
+
+      - name: Execute Verification Suite (--verify)
+        run: dotnet run --configuration Release --no-build -- --verify
+
+  build-android:
+    name: Build Responsive Android APK
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install .NET Android Workload
+        run: dotnet workload install android
+
+      - name: Restore & Publish Android APK
+        run: |
+          mkdir -p ./dist/android
+          chmod +x packaging/android/build-apk.sh
+          ./packaging/android/build-apk.sh 1.0.0-android-test Quell.Android/Quell.Android.csproj ./dist/android
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-apk
+          path: dist/android/*.apk
+          if-no-files-found: error
+
+      - name: Update Android Test Pre-Release Tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f v1.0.0-android-test "${{ github.sha }}"
+          git push -f origin v1.0.0-android-test
+
+      - name: Publish Test APK Pre-Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0-android-test
+          target_commitish: ${{ github.sha }}
+          name: Quell Android Test Build (v1.0.0-android-test)
+          draft: false
+          prerelease: true
+          files: ./dist/android/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -348,8 +348,31 @@ public class DatabaseStorageService
                 }
                 else
                 {
-                    reportProgress?.Invoke(30, "Running core SQLite schema initialization...");
-                    await ExecuteFallbackSchemaAsync(connection);
+                    string? embeddedSql = null;
+                    try
+                    {
+                        var assetUri = new Uri("avares://Quell/Assets/init_database.sql");
+                        if (Avalonia.Platform.AssetLoader.Exists(assetUri))
+                        {
+                            using var stream = Avalonia.Platform.AssetLoader.Open(assetUri);
+                            using var reader = new StreamReader(stream);
+                            embeddedSql = await reader.ReadToEndAsync();
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore embedded asset error and use fallback schema
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(embeddedSql))
+                    {
+                        await ExecuteInitScriptStepsAsync(connection, embeddedSql, reportProgress);
+                    }
+                    else
+                    {
+                        reportProgress?.Invoke(30, "Running core SQLite schema initialization...");
+                        await ExecuteFallbackSchemaAsync(connection);
+                    }
                 }
 
                 // Mark database as initialized in AppSettings so it NEVER re-runs init script again
