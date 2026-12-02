@@ -1,0 +1,53 @@
+# Maintainer: CipherUnits <https://github.com/cipherunits/Quell>
+pkgname=quell
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Modern, Cross-Platform Database Client and SQL IDE"
+arch=('x86_64')
+url="https://github.com/cipherunits/Quell"
+license=('MIT')
+depends=(
+  'fontconfig'
+  'freetype2'
+  'hicolor-icon-theme'
+  'icu'
+  'libice'
+  'libsm'
+  'libx11'
+  'libxcursor'
+  'libxext'
+  'libxi'
+  'libxrandr'
+  'zlib'
+)
+makedepends=('dotnet-sdk>=10.0')
+options=('!strip')
+
+build() {
+  local root_dir
+  root_dir="$(cd "$startdir/../.." && pwd)"
+  dotnet publish "$root_dir/Quell.csproj" \
+    -c Release \
+    -r linux-x64 \
+    --self-contained true \
+    -p:PublishSingleFile=true \
+    -p:Version="$pkgver" \
+    -p:AssemblyVersion="${pkgver%%[!0-9.]*}.0" \
+    -p:FileVersion="${pkgver%%[!0-9.]*}.0" \
+    -o "$srcdir/publish"
+}
+
+package() {
+  local root_dir
+  root_dir="$(cd "$startdir/../.." && pwd)"
+
+  install -dm755 "$pkgdir/usr/lib/quell" "$pkgdir/usr/bin"
+  cp -r "$srcdir/publish"/* "$pkgdir/usr/lib/quell/"
+  chmod +x "$pkgdir/usr/lib/quell/Quell"
+  ln -sf "/usr/lib/quell/Quell" "$pkgdir/usr/bin/quell"
+
+  install -Dm644 "$root_dir/packaging/linux/quell.desktop" \
+    "$pkgdir/usr/share/applications/quell.desktop"
+  install -Dm644 "$root_dir/Assets/quell_icon.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/quell.png"
+}
