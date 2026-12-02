@@ -64,9 +64,14 @@ dotnet run -- --verify
 
 ---
 
-## Cross-Platform Packaging & CI/CD
+## Branching, Packaging & CI/CD
 
-Quell includes an automated GitHub Actions workflow (`.github/workflows/ci-cd.yml`) that builds, packages, and attaches native installers whenever code is pushed to branch `main`, on pull requests to `main`, or via manual workflow dispatch.
+Quell uses a 4-branch workflow automated by GitHub Actions:
+
+- **`dev`**: Active development branch (runs build & `--verify` integrity checks on push/PR).
+- **`beta`**: First-release & pre-release channel (pushing version `1.0.0` in `Quell.csproj` builds cross-platform installers and publishes a downloadable `v1.0.0-beta` GitHub Pre-Release).
+- **`main`**: Latest stable codebase (runs build & `--verify`; publishes stable releases on `v*` tags and automatically deploys `docs/` to GitHub Pages).
+- **`gh-pages`**: Static download website deployed automatically from [`docs/`](docs/index.html) via `.github/workflows/deploy-pages.yml`.
 
 ### Supported Installer Formats
 | Platform | Target Runtime | Installer Format | Portable Package | Packaging Tool |

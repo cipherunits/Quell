@@ -1,27 +1,40 @@
-name: CI/CD - Build & Package Cross-Platform Installers
+name: CI/CD - Verify, Build & Release
 
 on:
   push:
     branches:
       - main
+      - dev
+      - beta
     tags:
       - 'v*'
   pull_request:
     branches:
       - main
+      - dev
+      - beta
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release version tag (e.g. v1.0.0)'
+        description: 'Release version tag (e.g. v1.0.0-beta or v1.0.0)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.0-beta'
+      prerelease:
+        description: 'Mark release as pre-release'
+        required: true
+        type: choice
+        default: 'auto'
+        options:
+          - auto
+          - 'true'
+          - 'false'
 
 permissions:
   contents: write
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. VERIFY & TEST SUITE (Runs on all pushes, PRs, and tags)
+  # 1. VERIFY & TEST SUITE (Runs on dev, beta, main, PRs, and release tags)
   # ---------------------------------------------------------------------------
   verify:
     name: Run Verification & Integrity Suite
@@ -45,23 +58,47 @@ jobs:
         run: dotnet run --configuration Release --no-build -- --verify
 
   # ---------------------------------------------------------------------------
-  # 2. RESOLVE VERSION METADATA (Determines if release packaging should run)
+  # 2. RESOLVE VERSION METADATA
+  #    - dev / main / PRs: verify only (unless tagged v* or workflow_dispatch)
+  #    - beta push: builds and publishes pre-release from Quell.csproj <Version>
+  #    - v* tag push / workflow_dispatch: builds and publishes release
   # ---------------------------------------------------------------------------
   version:
-    name: Determine Build Version
+    name: Determine Build & Release Version
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.get_version.outputs.tag }}
       version: ${{ steps.get_version.outputs.version }}
+      base_version: ${{ steps.get_version.outputs.base_version }}
       should_release: ${{ steps.get_version.outputs.should_release }}
       is_prerelease: ${{ steps.get_version.outputs.is_prerelease }}
+      is_beta_branch_push: ${{ steps.get_version.outputs.is_beta_branch_push }}
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
       - name: Resolve Version
         id: get_version
+        shell: bash
         run: |
+          normalize_base_version() {
+            local raw="${1#v}"
+            raw="${raw#V}"
+            raw="${raw%%+*}"
+            raw="${raw%%-*}"
+            IFS='.' read -r maj min pat _ <<< "$raw"
+            maj="${maj:-1}"
+            min="${min:-0}"
+            pat="${pat:-0}"
+            echo "${maj}.${min}.${pat}"
+          }
+
+          CSPROJ_VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Quell.csproj | head -n 1 | tr -d '[:space:]')
+          if [[ -z "$CSPROJ_VER" ]]; then CSPROJ_VER="1.0.0"; fi
+
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             INPUT_TAG="${{ github.event.inputs.tag }}"
-            if [[ -z "$INPUT_TAG" ]]; then INPUT_TAG="v1.0.0"; fi
+            if [[ -z "$INPUT_TAG" ]]; then INPUT_TAG="v${CSPROJ_VER}"; fi
             if [[ "$INPUT_TAG" != v* ]]; then
               TAG_NAME="v$INPUT_TAG"
               CLEAN_VER="$INPUT_TAG"
@@ -69,34 +106,67 @@ jobs:
               TAG_NAME="$INPUT_TAG"
               CLEAN_VER="${INPUT_TAG#v}"
             fi
+            BASE_VER="$(normalize_base_version "$CLEAN_VER")"
+            PRE_INPUT="${{ github.event.inputs.prerelease }}"
+            if [[ "$PRE_INPUT" == "true" ]]; then
+              IS_PRE="true"
+            elif [[ "$PRE_INPUT" == "false" ]]; then
+              IS_PRE="false"
+            elif [[ "$CLEAN_VER" == *-* ]]; then
+              IS_PRE="true"
+            else
+              IS_PRE="false"
+            fi
             echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
             echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+            echo "base_version=$BASE_VER" >> "$GITHUB_OUTPUT"
             echo "should_release=true" >> "$GITHUB_OUTPUT"
-            if [[ "$CLEAN_VER" == *-* ]]; then
-              echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
-            fi
+            echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+            echo "is_beta_branch_push=false" >> "$GITHUB_OUTPUT"
+
           elif [[ "${{ github.ref }}" == refs/tags/v* ]]; then
             TAG_NAME="${GITHUB_REF#refs/tags/}"
             CLEAN_VER="${TAG_NAME#v}"
+            BASE_VER="$(normalize_base_version "$CLEAN_VER")"
+            if [[ "$CLEAN_VER" == *-* ]]; then
+              IS_PRE="true"
+            else
+              IS_PRE="false"
+            fi
             echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
             echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+            echo "base_version=$BASE_VER" >> "$GITHUB_OUTPUT"
             echo "should_release=true" >> "$GITHUB_OUTPUT"
-            if [[ "$CLEAN_VER" == *-* ]]; then
-              echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+            echo "is_beta_branch_push=false" >> "$GITHUB_OUTPUT"
+
+          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/beta" ]]; then
+            BASE_VER="$(normalize_base_version "$CSPROJ_VER")"
+            if [[ "$CSPROJ_VER" == *-* ]]; then
+              CLEAN_VER="$CSPROJ_VER"
             else
-              echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+              CLEAN_VER="${BASE_VER}-beta"
             fi
+            TAG_NAME="v${CLEAN_VER}"
+            echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
+            echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+            echo "base_version=$BASE_VER" >> "$GITHUB_OUTPUT"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "is_beta_branch_push=true" >> "$GITHUB_OUTPUT"
+
           else
+            BASE_VER="$(normalize_base_version "$CSPROJ_VER")"
             echo "tag=" >> "$GITHUB_OUTPUT"
-            echo "version=1.0.0" >> "$GITHUB_OUTPUT"
+            echo "version=$CSPROJ_VER" >> "$GITHUB_OUTPUT"
+            echo "base_version=$BASE_VER" >> "$GITHUB_OUTPUT"
             echo "should_release=false" >> "$GITHUB_OUTPUT"
             echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "is_beta_branch_push=false" >> "$GITHUB_OUTPUT"
           fi
 
   # ---------------------------------------------------------------------------
-  # 3. WINDOWS BUILD & INSTALLER PACKAGING (Only runs for version tags)
+  # 3. WINDOWS BUILD & INSTALLER PACKAGING
   # ---------------------------------------------------------------------------
   build-windows:
     name: Build Windows Installer & Portable Package
@@ -105,6 +175,7 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      BASE_VERSION: ${{ needs.version.outputs.base_version }}
       TAG_NAME: ${{ needs.version.outputs.tag }}
     steps:
       - name: Checkout Code
@@ -123,8 +194,8 @@ jobs:
           --self-contained true
           -p:PublishSingleFile=true
           -p:Version=${{ env.VERSION }}
-          -p:AssemblyVersion=${{ env.VERSION }}.0
-          -p:FileVersion=${{ env.VERSION }}.0
+          -p:AssemblyVersion=${{ env.BASE_VERSION }}.0
+          -p:FileVersion=${{ env.BASE_VERSION }}.0
           -p:InformationalVersion=${{ env.VERSION }}
           -o ./publish/win-x64
 
@@ -153,7 +224,7 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # 4. LINUX BUILD & DEBIAN/UBUNTU INSTALLER PACKAGING (Only runs for version tags)
+  # 4. LINUX BUILD & DEBIAN/UBUNTU INSTALLER PACKAGING
   # ---------------------------------------------------------------------------
   build-linux:
     name: Build Linux (.deb Installer & Portable .tar.gz)
@@ -162,6 +233,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      BASE_VERSION: ${{ needs.version.outputs.base_version }}
       TAG_NAME: ${{ needs.version.outputs.tag }}
     steps:
       - name: Checkout Code
@@ -180,8 +252,8 @@ jobs:
           --self-contained true
           -p:PublishSingleFile=true
           -p:Version=${{ env.VERSION }}
-          -p:AssemblyVersion=${{ env.VERSION }}.0
-          -p:FileVersion=${{ env.VERSION }}.0
+          -p:AssemblyVersion=${{ env.BASE_VERSION }}.0
+          -p:FileVersion=${{ env.BASE_VERSION }}.0
           -p:InformationalVersion=${{ env.VERSION }}
           -o ./publish/linux-x64
 
@@ -203,7 +275,7 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # 5. MACOS BUILD & INSTALLER (.dmg & .zip) PACKAGING (Only runs for version tags)
+  # 5. MACOS BUILD & INSTALLER (.dmg & .zip) PACKAGING
   # ---------------------------------------------------------------------------
   build-macos:
     name: Build macOS (${{ matrix.rid }})
@@ -215,6 +287,7 @@ jobs:
         rid: [osx-x64, osx-arm64]
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      BASE_VERSION: ${{ needs.version.outputs.base_version }}
       TAG_NAME: ${{ needs.version.outputs.tag }}
     steps:
       - name: Checkout Code
@@ -232,8 +305,8 @@ jobs:
           -r ${{ matrix.rid }}
           --self-contained true
           -p:Version=${{ env.VERSION }}
-          -p:AssemblyVersion=${{ env.VERSION }}.0
-          -p:FileVersion=${{ env.VERSION }}.0
+          -p:AssemblyVersion=${{ env.BASE_VERSION }}.0
+          -p:FileVersion=${{ env.BASE_VERSION }}.0
           -p:InformationalVersion=${{ env.VERSION }}
           -o ./publish/${{ matrix.rid }}
 
@@ -251,7 +324,7 @@ jobs:
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
-  # 6. AUTOMATED GITHUB RELEASE (Only triggers on version tags)
+  # 6. AUTOMATED GITHUB RELEASE
   # ---------------------------------------------------------------------------
   release:
     name: Publish Release Packages
@@ -261,6 +334,14 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Update Beta Release Tag on Branch Push
+        if: needs.version.outputs.is_beta_branch_push == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "${{ needs.version.outputs.tag }}" "${{ github.sha }}"
+          git push -f origin "${{ needs.version.outputs.tag }}"
 
       - name: Create Release Staging Directory
         run: mkdir -p ./release-assets
@@ -296,6 +377,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: Quell ${{ needs.version.outputs.tag }}
           draft: false
           prerelease: ${{ needs.version.outputs.is_prerelease == 'true' }}
