@@ -4,6 +4,7 @@
               xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
               xmlns:vm="using:Quell.ViewModels"
               xmlns:ic="using:FluentIcons.Avalonia"
+              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
               xmlns:ui="using:FluentAvalonia.UI.Controls"
               mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="30"
               x:Class="Quell.Components.TableToolbarComponent"
@@ -35,7 +36,7 @@
                         Padding="8,2" 
                         ToolTip.Tip="Refresh table data from database (F5)">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ui:FASymbolIcon Symbol="Refresh" FontSize="11" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="Refresh" Width="12" Height="12" VerticalAlignment="Center"/>
                         <TextBlock Text="Refresh" FontSize="11" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -47,7 +48,7 @@
                         Padding="8,2" 
                         ToolTip.Tip="Edit selected cell graphically &amp; execute UPDATE (F2 / F12)">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ui:FASymbolIcon Symbol="Edit" FontSize="11" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="PencilOutline" Width="12" Height="12" VerticalAlignment="Center"/>
                         <TextBlock Text="Edit Cell..." FontSize="11" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -59,7 +60,7 @@
                         Padding="8,2" 
                         ToolTip.Tip="Delete selected rows or columns with safety confirmation (Del)">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ui:FASymbolIcon Symbol="Delete" FontSize="11" Foreground="{DynamicResource AppDangerForegroundBrush}" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="12" Height="12" Foreground="{DynamicResource AppDangerForegroundBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="Delete" FontSize="11" Foreground="{DynamicResource AppDangerForegroundBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -76,7 +77,7 @@
                     Padding="6,1"
                     HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:FASymbolIcon Symbol="Checkmark" FontSize="11" Foreground="#10B981" VerticalAlignment="Center"/>
+                    <materialIcons:MaterialIcon Kind="Check" Width="12" Height="12" Foreground="#10B981" VerticalAlignment="Center"/>
                     <TextBlock Text="{Binding LastQueryMessage}" 
                                FontSize="11" 
                                Foreground="{DynamicResource AppTextSecondaryBrush}" 
@@ -88,7 +89,7 @@
                             Padding="2,0" 
                             BorderThickness="0" 
                             Background="Transparent">
-                        <ui:FASymbolIcon Symbol="Dismiss" FontSize="9"/>
+                        <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11"/>
                     </Button>
                 </StackPanel>
             </Border>
@@ -103,7 +104,7 @@
                         Height="23"
                         Padding="8,1">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ic:SymbolIcon Symbol="Database" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="12" Height="12" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding TargetDatabaseName}" 
                                    Foreground="{DynamicResource AppTextPrimaryBrush}" 
                                    FontWeight="SemiBold"
@@ -122,7 +123,7 @@
                         IsVisible="{Binding HasPrimaryKey}"
                         ToolTip.Tip="Primary Key column in current table">
                     <StackPanel Orientation="Horizontal" Spacing="4">
-                        <ic:SymbolIcon Symbol="Key" FontSize="11" Foreground="{DynamicResource AppTablePkColumnForegroundBrush}" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="KeyVariant" Width="12" Height="12" Foreground="{DynamicResource AppTablePkColumnForegroundBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="PK:" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AppTablePkBadgeForegroundBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding PrimaryKeyColumnName}" 
                                    Foreground="{DynamicResource AppTablePkColumnForegroundBrush}" 
@@ -140,7 +141,7 @@
                         Height="23"
                         Padding="8,1">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ui:FASymbolIcon Symbol="Clock" FontSize="11" Foreground="{DynamicResource AppTextSecondaryBrush}" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="ClockOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding ExecutionTime}" 
                                    Foreground="{DynamicResource AppTextSecondaryBrush}" 
                                    FontSize="11" 
@@ -168,7 +169,7 @@
                         Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}"
                         ToolTip.Tip="Export table rows (CSV, JSON, SQL, TSV)">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <ui:FASymbolIcon Symbol="Download" FontSize="11" VerticalAlignment="Center"/>
+                        <materialIcons:MaterialIcon Kind="Download" Width="12" Height="12" VerticalAlignment="Center"/>
                         <TextBlock Text="Export..." VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>

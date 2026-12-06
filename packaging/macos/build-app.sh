@@ -43,6 +43,11 @@ if command -v sed &>/dev/null; then
     sed -i.bak "s/<string>1.0.0<\/string>/<string>$VERSION<\/string>/g" "$CONTENTS_PATH/Info.plist" && rm -f "$CONTENTS_PATH/Info.plist.bak"
 fi
 
+# Generate macOS .icns bundle icon from iconset if iconutil is available
+if command -v iconutil &>/dev/null && [ -d "$ROOT_DIR/packaging/icons/macos/quell.iconset" ]; then
+    iconutil -c icns "$ROOT_DIR/packaging/icons/macos/quell.iconset" -o "$RESOURCES_PATH/quell.icns"
+fi
+
 # Copy Assets to Resources if desired
 if [ -d "$ROOT_DIR/Assets" ]; then
     cp -r "$ROOT_DIR/Assets" "$RESOURCES_PATH/"

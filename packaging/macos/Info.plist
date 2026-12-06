@@ -6,6 +6,8 @@
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>Quell</string>
+    <key>CFBundleIconFile</key>
+    <string>quell.icns</string>
     <key>CFBundleIdentifier</key>
     <string>com.cipherunits.quell</string>
     <key>CFBundleInfoDictionaryVersion</key>

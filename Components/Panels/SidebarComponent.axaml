@@ -9,6 +9,7 @@
               xmlns:i="using:Avalonia.Xaml.Interactivity"
               xmlns:b="using:Quell.Behaviors"
               xmlns:ic="using:FluentIcons.Avalonia"
+              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
               mc:Ignorable="d" d:DesignWidth="320" d:DesignHeight="780"
               x:Class="Quell.Components.SidebarComponent"
               x:DataType="vm:SidebarViewModel"
@@ -52,6 +53,15 @@
         <Style Selector="Button.dock-rail-btn.pinned /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
         </Style>
+        <Style Selector="Button.dock-rail-btn materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        </Style>
+        <Style Selector="Button.dock-rail-btn:pointerover materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.dock-rail-btn.active materialIcons|MaterialIcon, Button.dock-rail-btn.pinned materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+        </Style>
 
         <!-- Panel Header & Row Compact Icon Button (.ib in 04 design) -->
         <Style Selector="Button.panel-icon-btn">
@@ -78,6 +88,18 @@
             <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
         </Style>
         <Style Selector="Button.panel-icon-btn.close-btn:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource AppDangerForegroundBrush}"/>
+        </Style>
+        <Style Selector="Button.panel-icon-btn materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        </Style>
+        <Style Selector="Button.panel-icon-btn:pointerover materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.panel-icon-btn.pinned materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+        </Style>
+        <Style Selector="Button.panel-icon-btn.close-btn:pointerover materialIcons|MaterialIcon">
             <Setter Property="Foreground" Value="{DynamicResource AppDangerForegroundBrush}"/>
         </Style>
 
@@ -267,7 +289,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="Database" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
 
                         <!-- 1b. Saved Queries (Bookmark icon from 01 design) -->
@@ -278,7 +300,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="Bookmark" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="BookmarkOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
 
                         <!-- 1c. History (Clock / History icon) -->
@@ -289,7 +311,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="History" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="History" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
 
                         <!-- 1d. Connections / Databases -->
@@ -300,7 +322,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="DatabasePlugConnected" FontSize="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="PowerPlugOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
 
                         <!-- 1e. Schema Diagram -->
@@ -310,7 +332,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="TableMultiple" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="SitemapOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
                     </StackPanel>
 
@@ -323,7 +345,7 @@
                                 ToolTip.Tip="{Binding DatabaseName, StringFormat='Connected: {0}'}">
                             <Grid Width="34" Height="34">
                                 <Border Background="{DynamicResource AppChipActiveBackgroundBrush}" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                    <ic:SymbolIcon Symbol="Server" FontSize="15" Foreground="{DynamicResource AppChipActiveForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <materialIcons:MaterialIcon Kind="ServerOutline" Width="16" Height="16" Foreground="{DynamicResource AppChipActiveForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <Border Width="8" Height="8" CornerRadius="4" Background="#3DD68C" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1">
                                     <i:Interaction.Behaviors>
@@ -340,7 +362,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ui:FASymbolIcon Symbol="Add" FontSize="14"/>
+                            <materialIcons:MaterialIcon Kind="Plus" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
 
                         <!-- Integrated Terminal -->
@@ -350,7 +372,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="Code" FontSize="18"/>
+                            <materialIcons:MaterialIcon Kind="ConsoleLine" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
 
                         <!-- Pin / Keep Open Toggle -->
@@ -361,7 +383,7 @@
                             <i:Interaction.Behaviors>
                                 <b:GpuButtonPressBehavior PressScale="0.92" />
                             </i:Interaction.Behaviors>
-                            <ic:SymbolIcon Symbol="Pin" FontSize="16"/>
+                            <materialIcons:MaterialIcon Kind="PinOutline" Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -396,19 +418,19 @@
                                         Command="{Binding BeginCreateConnectionFolderCommand}"
                                         IsVisible="{Binding IsExplorerTab}"
                                         ToolTip.Tip="New folder">
-                                    <ic:SymbolIcon Symbol="FolderAdd" FontSize="15"/>
+                                    <materialIcons:MaterialIcon Kind="FolderPlusOutline" Width="15" Height="15"/>
                                 </Button>
                                 <Button Classes="panel-icon-btn"
                                         Command="{Binding RefreshCommand}"
                                         IsVisible="{Binding IsExplorerTab}"
                                         ToolTip.Tip="Refresh tables &amp; connections (F5)">
-                                    <ic:SymbolIcon Symbol="ArrowSync" FontSize="14"/>
+                                    <materialIcons:MaterialIcon Kind="Refresh" Width="14" Height="14"/>
                                 </Button>
                                 <Button Classes="panel-icon-btn"
                                         Command="{Binding RefreshCommand}"
                                         IsVisible="{Binding IsDatabasesTab}"
                                         ToolTip.Tip="Refresh saved connections">
-                                    <ic:SymbolIcon Symbol="ArrowSync" FontSize="14"/>
+                                    <materialIcons:MaterialIcon Kind="Refresh" Width="14" Height="14"/>
                                 </Button>
 
                                 <!-- Saved Queries Header Actions: New Folder + New Query -->
@@ -416,13 +438,13 @@
                                         Command="{Binding BeginCreateFolderCommand}"
                                         IsVisible="{Binding IsSavedQueriesTab}"
                                         ToolTip.Tip="New folder">
-                                    <ic:SymbolIcon Symbol="FolderAdd" FontSize="15"/>
+                                    <materialIcons:MaterialIcon Kind="FolderPlusOutline" Width="15" Height="15"/>
                                 </Button>
                                 <Button Classes="panel-icon-btn"
                                         Command="{Binding BeginCreateSavedQueryCommand}"
                                         IsVisible="{Binding IsSavedQueriesTab}"
                                         ToolTip.Tip="Save current query…">
-                                    <ic:SymbolIcon Symbol="Add" FontSize="15"/>
+                                    <materialIcons:MaterialIcon Kind="Plus" Width="15" Height="15"/>
                                 </Button>
 
                                 <!-- History Header Action: Clear History -->
@@ -430,7 +452,7 @@
                                         Command="{Binding ClearHistoryCommand}"
                                         IsVisible="{Binding IsHistoryTab}"
                                         ToolTip.Tip="Clear query history">
-                                    <ic:SymbolIcon Symbol="Delete" FontSize="14"/>
+                                    <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="14" Height="14"/>
                                 </Button>
 
                                 <!-- Pin & Close Drawer -->
@@ -438,12 +460,12 @@
                                         Classes.pinned="{Binding IsPinned}"
                                         Command="{Binding TogglePinCommand}"
                                         ToolTip.Tip="{Binding PinTooltipText}">
-                                    <ic:SymbolIcon Symbol="Pin" FontSize="13"/>
+                                    <materialIcons:MaterialIcon Kind="PinOutline" Width="14" Height="14"/>
                                 </Button>
                                 <Button Classes="panel-icon-btn close-btn"
                                         Command="{Binding CollapseDockCommand}"
                                         ToolTip.Tip="Close Sidebar (Esc)">
-                                    <ui:FASymbolIcon Symbol="Dismiss" FontSize="9"/>
+                                    <materialIcons:MaterialIcon Kind="Close" Width="14" Height="14"/>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -461,7 +483,7 @@
                                     Classes="quell-input-box"
                                     Margin="12,0,12,8">
                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                    <ic:SymbolIcon Grid.Column="0" Symbol="Search" FontSize="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                    <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="14" Height="14" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
                                     <TextBox Grid.Column="1"
                                              Text="{Binding TableSearchFilter, Mode=TwoWay}"
                                              PlaceholderText="{Binding SearchPlaceholderText}"
@@ -476,7 +498,7 @@
                                             Command="{Binding ClearSearchFilterCommand}"
                                             IsVisible="{Binding HasSearchFilter}"
                                             ToolTip.Tip="Clear filter">
-                                        <ui:FASymbolIcon Symbol="Dismiss" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                        <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11" Foreground="{DynamicResource AppTextMutedBrush}"/>
                                     </Button>
                                 </Grid>
                             </Border>
@@ -492,7 +514,7 @@
                                             Padding="8,3"
                                             Margin="0,0,8,0">
                                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                            <ic:SymbolIcon Symbol="Table" FontSize="12" Foreground="{DynamicResource AppAccentBrush}"/>
+                                            <materialIcons:MaterialIcon Kind="Table" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}"/>
                                             <TextBlock Text="Tables" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppChipActiveForegroundBrush}"/>
                                         </StackPanel>
                                     </Border>
@@ -561,9 +583,9 @@
                                                     </ContextMenu>
                                                 </Border.ContextMenu>
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                                    <ic:SymbolIcon Grid.Column="0"
-                                                                   Symbol="Folder"
-                                                                   FontSize="14"
+                                                    <materialIcons:MaterialIcon Grid.Column="0"
+                                                                   Kind="FolderOutline"
+                                                                   Width="15" Height="15"
                                                                    Foreground="{DynamicResource AppAccentBrush}"
                                                                    Margin="0,0,8,0"
                                                                    VerticalAlignment="Center"/>
@@ -590,9 +612,9 @@
                                                     PointerMoved="OnDatabaseNodePointerMoved"
                                                     Padding="6,0">
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                                    <ic:SymbolIcon Grid.Column="0"
-                                                                   Symbol="Database"
-                                                                   FontSize="15"
+                                                    <materialIcons:MaterialIcon Grid.Column="0"
+                                                                   Kind="DatabaseOutline"
+                                                                   Width="15" Height="15"
                                                                    Foreground="{DynamicResource AppAccentBrush}"
                                                                    Margin="0,0,8,0"
                                                                    VerticalAlignment="Center"/>
@@ -635,9 +657,9 @@
                                                     Padding="8,0"
                                                     Margin="0,1">
                                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                                    <ic:SymbolIcon Grid.Column="0"
-                                                                   Symbol="Table"
-                                                                   FontSize="14"
+                                                    <materialIcons:MaterialIcon Grid.Column="0"
+                                                                   Kind="Table"
+                                                                   Width="14" Height="14"
                                                                    Opacity="0.85"
                                                                    Foreground="{DynamicResource AppTextSecondaryBrush}"
                                                                    Margin="0,0,8,0"
@@ -722,7 +744,7 @@
                                 </TreeView>
 
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsVisible="{Binding !FilteredDatabaseNodes.Count}">
-                                    <ic:SymbolIcon Symbol="DatabaseSearch" FontSize="28" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                                    <materialIcons:MaterialIcon Kind="DatabaseSearchOutline" Width="28" Height="28" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
                                     <TextBlock Text="No connections or tables found" FontSize="12" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
                                     <Button Classes="history-ghost-btn" Command="{Binding OpenConnectDialogCommand}" HorizontalAlignment="Center">
                                         <TextBlock Text="Connect Database…" FontSize="11.5"/>
@@ -740,7 +762,7 @@
                                     Classes="quell-input-box"
                                     Margin="12,0,12,8">
                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                    <ic:SymbolIcon Grid.Column="0" Symbol="Search" FontSize="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                    <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="14" Height="14" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
                                     <TextBox Grid.Column="1"
                                              Text="{Binding SavedQuerySearchFilter, Mode=TwoWay}"
                                              PlaceholderText="Search saved queries…"
@@ -754,7 +776,7 @@
                                             Classes="row-inline-btn"
                                             Command="{Binding ClearSavedQuerySearchFilterCommand}"
                                             IsVisible="{Binding HasSavedQuerySearchFilter}">
-                                        <ui:FASymbolIcon Symbol="Dismiss" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                        <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11" Foreground="{DynamicResource AppTextMutedBrush}"/>
                                     </Button>
                                 </Grid>
                             </Border>
@@ -896,9 +918,9 @@
                                                                         </ContextMenu>
                                                                     </Border.ContextMenu>
                                                                     <Grid ColumnDefinitions="Auto, *, Auto">
-                                                                        <ic:SymbolIcon Grid.Column="0"
-                                                                                       Symbol="Document"
-                                                                                       FontSize="13.5"
+                                                                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                                                       Kind="FileCodeOutline"
+                                                                                       Width="14" Height="14"
                                                                                        Foreground="{DynamicResource AppTextMutedBrush}"
                                                                                        Margin="0,0,7,0"
                                                                                        VerticalAlignment="Center"/>
@@ -929,19 +951,19 @@
                                                                                     Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).StartRenameSavedQueryCommand}"
                                                                                     CommandParameter="{Binding}"
                                                                                     ToolTip.Tip="Rename">
-                                                                                <ic:SymbolIcon Symbol="Edit" FontSize="12"/>
+                                                                                <materialIcons:MaterialIcon Kind="PencilOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
                                                                             </Button>
                                                                             <Button Classes="row-inline-btn"
                                                                                     Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
                                                                                     CommandParameter="{Binding}"
                                                                                     ToolTip.Tip="Pin / Unpin">
-                                                                                <ic:SymbolIcon Symbol="Star" FontSize="12"/>
+                                                                                <materialIcons:MaterialIcon Kind="StarOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
                                                                             </Button>
                                                                             <Button Classes="row-inline-btn"
                                                                                     Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryItemCommand}"
                                                                                     CommandParameter="{Binding}"
                                                                                     ToolTip.Tip="Delete">
-                                                                                <ic:SymbolIcon Symbol="Delete" FontSize="12"/>
+                                                                                <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="12" Height="12" Foreground="{DynamicResource AppDangerForegroundBrush}"/>
                                                                             </Button>
                                                                         </StackPanel>
                                                                     </Grid>
@@ -986,9 +1008,9 @@
                                                         </ContextMenu>
                                                     </Border.ContextMenu>
                                                     <Grid ColumnDefinitions="Auto, *, Auto">
-                                                        <ic:SymbolIcon Grid.Column="0"
-                                                                       Symbol="Document"
-                                                                       FontSize="13.5"
+                                                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                                       Kind="FileCodeOutline"
+                                                                       Width="14" Height="14"
                                                                        Foreground="{DynamicResource AppTextMutedBrush}"
                                                                        Margin="0,0,7,0"
                                                                        VerticalAlignment="Center"/>
@@ -1018,19 +1040,19 @@
                                                                     Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).StartRenameSavedQueryCommand}"
                                                                     CommandParameter="{Binding}"
                                                                     ToolTip.Tip="Rename">
-                                                                <ic:SymbolIcon Symbol="Edit" FontSize="12"/>
+                                                                <materialIcons:MaterialIcon Kind="PencilOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
                                                             </Button>
                                                             <Button Classes="row-inline-btn"
                                                                     Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
                                                                     CommandParameter="{Binding}"
                                                                     ToolTip.Tip="Pin / Unpin">
-                                                                <ic:SymbolIcon Symbol="Star" FontSize="12"/>
+                                                                <materialIcons:MaterialIcon Kind="StarOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
                                                             </Button>
                                                             <Button Classes="row-inline-btn"
                                                                     Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryItemCommand}"
                                                                     CommandParameter="{Binding}"
                                                                     ToolTip.Tip="Delete">
-                                                                <ic:SymbolIcon Symbol="Delete" FontSize="12"/>
+                                                                <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="12" Height="12" Foreground="{DynamicResource AppDangerForegroundBrush}"/>
                                                             </Button>
                                                         </StackPanel>
                                                     </Grid>
@@ -1054,10 +1076,9 @@
                                                         PointerPressed="OnSavedQueryPointerPressed"
                                                         DoubleTapped="OnSavedQueryDoubleTapped">
                                                     <Grid ColumnDefinitions="Auto, *, Auto">
-                                                        <ic:SymbolIcon Grid.Column="0"
-                                                                       Symbol="Star"
-                                                                       IconVariant="Filled"
-                                                                       FontSize="13.5"
+                                                        <materialIcons:MaterialIcon Grid.Column="0"
+                                                                       Kind="Star"
+                                                                       Width="13" Height="13"
                                                                        Foreground="{DynamicResource AppStarGoldBrush}"
                                                                        Margin="0,0,8,0"
                                                                        VerticalAlignment="Center"/>
@@ -1073,7 +1094,7 @@
                                                                 Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 ToolTip.Tip="Unpin">
-                                                            <ic:SymbolIcon Symbol="StarOff" FontSize="12"/>
+                                                            <materialIcons:MaterialIcon Kind="StarOffOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextMutedBrush}"/>
                                                         </Button>
                                                     </Grid>
                                                 </Border>
@@ -1086,7 +1107,7 @@
                                                 HorizontalAlignment="Center"
                                                 Spacing="6"
                                                 Margin="16,32">
-                                        <ic:SymbolIcon Symbol="Bookmark" FontSize="26" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                                        <materialIcons:MaterialIcon Kind="BookmarkOutline" Width="26" Height="26" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
                                         <TextBlock Text="No saved queries yet" FontSize="12" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Press Ctrl+S or click + above to save a query." FontSize="11" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap" TextAlignment="Center"/>
                                     </StackPanel>
@@ -1115,7 +1136,7 @@
                                     Classes="quell-input-box"
                                     Margin="12,0,12,8">
                                 <Grid ColumnDefinitions="Auto, *, Auto">
-                                    <ic:SymbolIcon Grid.Column="0" Symbol="Search" FontSize="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                    <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="14" Height="14" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
                                     <TextBox Grid.Column="1"
                                              Text="{Binding HistorySearchFilter, Mode=TwoWay}"
                                              PlaceholderText="Search history…"
@@ -1129,7 +1150,7 @@
                                             Classes="row-inline-btn"
                                             Command="{Binding ClearHistorySearchFilterCommand}"
                                             IsVisible="{Binding HasHistorySearchFilter}">
-                                        <ui:FASymbolIcon Symbol="Dismiss" FontSize="9" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                        <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11" Foreground="{DynamicResource AppTextMutedBrush}"/>
                                     </Button>
                                 </Grid>
                             </Border>
@@ -1276,7 +1297,7 @@
                                                VerticalAlignment="Center"/>
                                     <Button Grid.Column="1" Classes="history-pri-btn" Command="{Binding OpenConnectDialogCommand}">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <ui:FASymbolIcon Symbol="Add" FontSize="10" VerticalAlignment="Center"/>
+                                            <materialIcons:MaterialIcon Kind="Plus" Width="12" Height="12" VerticalAlignment="Center"/>
                                             <TextBlock Text="New" FontSize="11.5" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
@@ -1336,7 +1357,7 @@
                                                                 Background="{Binding BadgeColor}"
                                                                 VerticalAlignment="Center"
                                                                 Margin="0,0,10,0">
-                                                            <ic:SymbolIcon Symbol="Database" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="15" Height="15" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                         </Border>
 
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">

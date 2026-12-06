@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:Quell"
              xmlns:sty="using:FluentAvalonia.Styling"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              x:Class="Quell.App">
 
     <Application.DataTemplates>
@@ -25,6 +26,7 @@
         <sty:FluentAvaloniaTheme PreferUserAccentColor="True" />
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+        <materialIcons:MaterialIconStyles />
         <StyleInclude Source="avares://Quell/Resources/ClassicStyles.axaml" />
     </Application.Styles>
 </Application>

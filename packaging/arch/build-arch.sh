@@ -57,7 +57,14 @@ fi
 # Copy desktop launcher & icon with explicit 0644 permissions
 install -Dm644 "$ROOT_DIR/packaging/linux/quell.desktop" "$PACKAGE_ROOT/usr/share/applications/quell.desktop"
 
-if [ -f "$ROOT_DIR/Assets/quell_icon.png" ]; then
+if [ -d "$ROOT_DIR/packaging/icons/hicolor" ]; then
+    for size in 16 32 48 64 128 256 512; do
+        if [ -f "$ROOT_DIR/packaging/icons/hicolor/${size}x${size}/apps/quell.png" ]; then
+            install -Dm644 "$ROOT_DIR/packaging/icons/hicolor/${size}x${size}/apps/quell.png" \
+                "$PACKAGE_ROOT/usr/share/icons/hicolor/${size}x${size}/apps/quell.png"
+        fi
+    done
+elif [ -f "$ROOT_DIR/Assets/quell_icon.png" ]; then
     install -Dm644 "$ROOT_DIR/Assets/quell_icon.png" "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/apps/quell.png"
 elif [ -f "$ROOT_DIR/Assets/fdb_icon.png" ]; then
     install -Dm644 "$ROOT_DIR/Assets/fdb_icon.png" "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/apps/quell.png"

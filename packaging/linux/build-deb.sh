@@ -45,8 +45,15 @@ fi
 # Copy desktop launcher
 cp "$SCRIPT_DIR/quell.desktop" "$PACKAGE_ROOT/usr/share/applications/quell.desktop"
 
-# Copy icon if available
-if [ -f "$ROOT_DIR/Assets/quell_icon.png" ]; then
+# Copy icons (multi-resolution hicolor theme if available)
+if [ -d "$ROOT_DIR/packaging/icons/hicolor" ]; then
+    for size in 16 32 48 64 128 256 512; do
+        if [ -f "$ROOT_DIR/packaging/icons/hicolor/${size}x${size}/apps/quell.png" ]; then
+            install -Dm644 "$ROOT_DIR/packaging/icons/hicolor/${size}x${size}/apps/quell.png" \
+                "$PACKAGE_ROOT/usr/share/icons/hicolor/${size}x${size}/apps/quell.png"
+        fi
+    done
+elif [ -f "$ROOT_DIR/Assets/quell_icon.png" ]; then
     cp "$ROOT_DIR/Assets/quell_icon.png" "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/apps/quell.png"
 elif [ -f "$ROOT_DIR/Assets/fdb_icon.png" ]; then
     cp "$ROOT_DIR/Assets/fdb_icon.png" "$PACKAGE_ROOT/usr/share/icons/hicolor/256x256/apps/quell.png"

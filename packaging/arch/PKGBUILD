@@ -48,6 +48,15 @@ package() {
 
   install -Dm644 "$root_dir/packaging/linux/quell.desktop" \
     "$pkgdir/usr/share/applications/quell.desktop"
-  install -Dm644 "$root_dir/Assets/quell_icon.png" \
-    "$pkgdir/usr/share/icons/hicolor/256x256/apps/quell.png"
+  if [ -d "$root_dir/packaging/icons/hicolor" ]; then
+    for size in 16 32 48 64 128 256 512; do
+      if [ -f "$root_dir/packaging/icons/hicolor/${size}x${size}/apps/quell.png" ]; then
+        install -Dm644 "$root_dir/packaging/icons/hicolor/${size}x${size}/apps/quell.png" \
+          "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/quell.png"
+      fi
+    done
+  else
+    install -Dm644 "$root_dir/Assets/quell_icon.png" \
+      "$pkgdir/usr/share/icons/hicolor/256x256/apps/quell.png"
+  fi
 }
