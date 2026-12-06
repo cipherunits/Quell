@@ -1,6 +1,7 @@
 ﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="using:Quell.Components"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
              x:Class="Quell.Components.ToolWindowHeaderComponent">
     
@@ -26,7 +27,7 @@
                         Padding="4,2" 
                         MinHeight="20" 
                         ToolTip.Tip="Close Panel (Ctrl+B)">
-                    <ui:FASymbolIcon Symbol="Dismiss" FontSize="9"/>
+                    <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11"/>
                 </Button>
             </StackPanel>
         </Grid>

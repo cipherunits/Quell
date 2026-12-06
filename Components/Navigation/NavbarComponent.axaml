@@ -5,7 +5,8 @@
              xmlns:vm="using:Quell.ViewModels"
              xmlns:components="using:Quell.Components"
              xmlns:ic="using:FluentIcons.Avalonia"
-              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="1200" d:DesignHeight="36"
              x:Class="Quell.Components.NavbarComponent"
              x:DataType="vm:NavbarViewModel">
@@ -193,13 +194,20 @@
         <Style Selector="Menu.navbar-menu-strip">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="Height" Value="NaN"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style Selector="Menu.navbar-menu-strip > MenuItem">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
             <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Padding" Value="7,3"/>
+            <Setter Property="Padding" Value="8,1,8,0"/>
+            <Setter Property="Margin" Value="2,0"/>
             <Setter Property="Height" Value="24"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="CornerRadius" Value="4"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="FocusAdorner" Value="{x:Null}"/>
@@ -244,6 +252,12 @@
         <Style Selector="Menu.navbar-menu-strip MenuItem:pointerover ui|FASymbolIcon">
             <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
         </Style>
+        <Style Selector="Menu.navbar-menu-strip MenuItem materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
+        </Style>
+        <Style Selector="Menu.navbar-menu-strip MenuItem:pointerover materialIcons|MaterialIcon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        </Style>
 
         <!-- GPU-Accelerated Micro-Interactions on Top-Level Menu Items -->
         <Style Selector=":is(TopLevel).gpu-mode Menu.navbar-menu-strip > MenuItem">
@@ -258,7 +272,7 @@
             </Setter>
         </Style>
         <Style Selector=":is(TopLevel).gpu-mode Menu.navbar-menu-strip > MenuItem:pointerover">
-            <Setter Property="RenderTransform" Value="scale(1.04) translateY(-1px)"/>
+            <Setter Property="RenderTransform" Value="scale(1.03)"/>
         </Style>
         <Style Selector=":is(TopLevel).gpu-mode Menu.navbar-menu-strip > MenuItem:pressed">
             <Setter Property="RenderTransform" Value="scale(0.96)"/>
@@ -268,6 +282,9 @@
         <Style Selector="Menu.navbar-menu-strip MenuItem /template/ Popup#PART_Popup">
             <Setter Property="WindowManagerAddShadowHint" Value="False"/>
             <Setter Property="ShouldUseOverlayLayer" Value="True"/>
+        </Style>
+        <Style Selector="Menu.navbar-menu-strip > MenuItem /template/ Popup#PART_Popup">
+            <Setter Property="VerticalOffset" Value="4"/>
         </Style>
         <Style Selector="Menu.navbar-menu-strip MenuItem /template/ Popup#PART_Popup > Border">
             <Setter Property="Background" Value="{DynamicResource AppMenuBackgroundBrush}"/>
@@ -479,26 +496,26 @@
                         <!-- File Menu -->
                         <MenuItem x:Name="MenuFile" Classes="nav-item nav-item-1" Header="File" FontSize="11">
                             <MenuItem.Icon>
-                                <ui:FASymbolIcon Symbol="Folder" FontSize="11" />
+                                <materialIcons:MaterialIcon Kind="FolderOutline" Width="13" Height="13" />
                             </MenuItem.Icon>
                             <MenuItem Header="Connect to Database..." 
                                       InputGesture="Ctrl+Shift+C"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="DatabasePlugConnected" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" />
+                                    <materialIcons:MaterialIcon Kind="PowerPlugOutline" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Export Results to File..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Download" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="Download" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Import Data from Excel / CSV..." 
                                       InputGesture="Ctrl+I"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenImportModalCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Download" FontSize="11" Foreground="#10B981" />
+                                    <materialIcons:MaterialIcon Kind="Upload" Width="13" Height="13" Foreground="#10B981" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <Separator />
@@ -506,14 +523,14 @@
                                       InputGesture="Ctrl+N" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Editor.AddTabCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Add" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="FilePlusOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Save" 
                                       InputGesture="Ctrl+S" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SaveQueryCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Save" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="ContentSaveOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <Separator />
@@ -521,14 +538,14 @@
                                       InputGesture="Ctrl+," 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SettingsModal.OpenCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Settings" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="CogOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <Separator />
                             <MenuItem Header="Exit" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExitCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Dismiss" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="Logout" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                         </MenuItem>
@@ -536,7 +553,7 @@
                         <!-- Edit Menu -->
                         <MenuItem x:Name="MenuEdit" Classes="nav-item nav-item-2" Header="Edit" FontSize="11">
                             <MenuItem.Icon>
-                                <ui:FASymbolIcon Symbol="Edit" FontSize="11" />
+                                <materialIcons:MaterialIcon Kind="PencilOutline" Width="13" Height="13" />
                             </MenuItem.Icon>
                             <MenuItem Header="Undo" InputGesture="Ctrl+Z" />
                             <MenuItem Header="Redo" InputGesture="Ctrl+Y" />
@@ -549,7 +566,7 @@
                         <!-- Database Management & Tools Menu -->
                         <MenuItem x:Name="MenuDatabase" Classes="nav-item nav-item-3" Header="Database" FontSize="11">
                             <MenuItem.Icon>
-                                <ic:SymbolIcon Symbol="Database" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" />
+                                <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}" />
                             </MenuItem.Icon>
 
                             <!-- Connection Management -->
@@ -557,19 +574,19 @@
                                       InputGesture="Ctrl+Shift+C"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Link" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="PowerPlugOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Disconnect Active Session" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).DisconnectCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Dismiss" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="PowerPlugOffOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Refresh Schema &amp; Tables" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RefreshDatabaseSchemaCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="ArrowSync" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="DatabaseRefreshOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
 
@@ -580,13 +597,13 @@
                                       InputGesture="Ctrl+E"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenExportTableModalCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Download" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="DatabaseExportOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Create Excel from Table (*.xlsx)..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).QuickExportExcelCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="DocumentTable" FontSize="11" Foreground="#10B981" />
+                                    <materialIcons:MaterialIcon Kind="FileExcelOutline" Width="13" Height="13" Foreground="#10B981" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Import Data from Excel / CSV..." 
@@ -594,13 +611,13 @@
                                       HotKey="Ctrl+I"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenImportModalCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="ArrowUpload" FontSize="11" Foreground="#10B981" />
+                                    <materialIcons:MaterialIcon Kind="DatabaseImportOutline" Width="13" Height="13" Foreground="#10B981" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Download Excel Template for Table..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).DownloadTableTemplateCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="ArrowDownload" FontSize="11" Foreground="#10B981" />
+                                    <materialIcons:MaterialIcon Kind="TrayArrowDown" Width="13" Height="13" Foreground="#10B981" />
                                 </MenuItem.Icon>
                             </MenuItem>
 
@@ -610,13 +627,13 @@
                             <MenuItem Header="Backup Database (.sql dump)..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).BackupDatabaseCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Save" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="ContentSaveOutline" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Restore Database from Backup..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).RestoreDatabaseCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Sync" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="BackupRestore" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
 
@@ -626,19 +643,19 @@
                             <MenuItem Header="ER Diagram &amp; Schema Relations..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenDiagramModalCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="TableMultiple" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" />
+                                    <materialIcons:MaterialIcon Kind="SitemapOutline" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="View Table Schema &amp; Properties" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ShowTablePropertiesCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="TableFreezeColumn" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" />
+                                    <materialIcons:MaterialIcon Kind="TableCog" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Generate DDL Script (CREATE TABLE)" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).GenerateTableDdlCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Code" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="CodeTags" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
 
@@ -648,7 +665,7 @@
                             <MenuItem Header="Optimize &amp; Vacuum Database" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OptimizeDatabaseCommand}">
                                 <MenuItem.Icon>
-                                    <ic:SymbolIcon Symbol="Sparkle" FontSize="11" Foreground="#F59E0B" />
+                                    <materialIcons:MaterialIcon Kind="Creation" Width="13" Height="13" Foreground="#F59E0B" />
                                 </MenuItem.Icon>
                             </MenuItem>
                         </MenuItem>
@@ -656,14 +673,14 @@
                         <!-- View Menu -->
                         <MenuItem x:Name="MenuView" Classes="nav-item nav-item-4" Header="View" FontSize="11">
                             <MenuItem.Icon>
-                                <ui:FASymbolIcon Symbol="FullScreen" FontSize="11" />
+                                <materialIcons:MaterialIcon Kind="ViewDashboardOutline" Width="13" Height="13" />
                             </MenuItem.Icon>
                             <MenuItem Header="Object Explorer (Sidebar)" 
                                       InputGesture="Ctrl+B"
                                       HotKey="Ctrl+B"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleSidebarCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Folder" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="DockLeft" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <MenuItem Header="Output &amp; Results (Footer)" 
@@ -671,7 +688,7 @@
                                       HotKey="Ctrl+J"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleFooterCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Document" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="DockBottom" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                             <Separator />
@@ -679,7 +696,7 @@
                                       InputGesture="Ctrl+Oem3"
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleTerminalCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Code" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="Console" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                         </MenuItem>
@@ -687,7 +704,7 @@
                         <!-- Window / Workspace Menu -->
                         <MenuItem x:Name="MenuWindow" Classes="nav-item nav-item-5" Header="Window" FontSize="11">
                             <MenuItem.Icon>
-                                <ui:FASymbolIcon Symbol="Globe" FontSize="11" />
+                                <materialIcons:MaterialIcon Kind="ApplicationOutline" Width="13" Height="13" />
                             </MenuItem.Icon>
                             <MenuItem Header="Show Object Explorer" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ShowSidebarCommand}" />
@@ -723,7 +740,7 @@
                             <MenuItem Header="Reset Window Layout" 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ResetLayoutCommand}">
                                 <MenuItem.Icon>
-                                    <ui:FASymbolIcon Symbol="Sync" FontSize="11" />
+                                    <materialIcons:MaterialIcon Kind="Restore" Width="13" Height="13" />
                                 </MenuItem.Icon>
                             </MenuItem>
                         </MenuItem>
@@ -731,7 +748,7 @@
                         <!-- Help Menu -->
                         <MenuItem x:Name="MenuHelp" Classes="nav-item nav-item-6" Header="Help" FontSize="11">
                             <MenuItem.Icon>
-                                <ui:FASymbolIcon Symbol="Important" FontSize="11" />
+                                <materialIcons:MaterialIcon Kind="InformationOutline" Width="13" Height="13" />
                             </MenuItem.Icon>
                             <MenuItem Header="Documentation" />
                             <MenuItem Header="About Quell" />
@@ -760,8 +777,8 @@
                             Cursor="Hand"
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExecuteQueryCommand}"
                             ToolTip.Tip="Execute active SQL query (F5)">
-                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Play" FontSize="10" VerticalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                            <materialIcons:MaterialIcon Kind="Play" Width="11" Height="11" VerticalAlignment="Center"/>
                             <TextBlock Classes="action-btn-text" Text="Run (F5)" FontSize="10" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -771,7 +788,7 @@
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Editor.AddTabCommand}"
                             ToolTip.Tip="Open New Query Tab (Ctrl+N)">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Add" FontSize="10" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="Plus" Width="12" Height="12" VerticalAlignment="Center"/>
                             <TextBlock Classes="action-btn-text" Text="New" FontSize="10" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -781,7 +798,7 @@
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SaveQueryCommand}"
                             ToolTip.Tip="Save Query to SQLite Storage (Ctrl+S)">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Save" FontSize="10" VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="ContentSaveOutline" Width="12" Height="12" VerticalAlignment="Center"/>
                             <TextBlock Classes="action-btn-text" Text="Save" FontSize="10" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
@@ -814,7 +831,7 @@
                                                 Padding="8,0"
                                                 Margin="0,0,0,6">
                                             <Grid ColumnDefinitions="Auto, *">
-                                                <ic:SymbolIcon Grid.Column="0" Symbol="Search" FontSize="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                                <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                                                 <TextBox Grid.Column="1"
                                                          Text="{Binding SwitcherSearchFilter, Mode=TwoWay}"
                                                          PlaceholderText="Find database…"
@@ -851,9 +868,9 @@
                                                                            FontSize="12.5"
                                                                            VerticalAlignment="Center"
                                                                            TextTrimming="CharacterEllipsis"/>
-                                                                <ic:SymbolIcon Grid.Column="1"
-                                                                               Symbol="Checkmark"
-                                                                               FontSize="13"
+                                                                <materialIcons:MaterialIcon Grid.Column="1"
+                                                                               Kind="Check"
+                                                                               Width="13" Height="13"
                                                                                IsVisible="{Binding IsCurrent}"
                                                                                VerticalAlignment="Center"/>
                                                             </Grid>
@@ -965,10 +982,10 @@
                                            Foreground="{DynamicResource AppChipActiveForegroundBrush}"
                                            VerticalAlignment="Center"/>
                             </Border>
-                            <PathIcon Data="M6 9l6 6 6-6"
-                                      Width="10" Height="10"
-                                      Foreground="{DynamicResource AppTextMutedBrush}"
-                                      VerticalAlignment="Center"/>
+                            <materialIcons:MaterialIcon Kind="ChevronDown"
+                                                      Width="12" Height="12"
+                                                      Foreground="{DynamicResource AppTextMutedBrush}"
+                                                      VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </StackPanel>

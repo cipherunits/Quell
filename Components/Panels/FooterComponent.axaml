@@ -5,7 +5,8 @@
              xmlns:vm="using:Quell.ViewModels"
              xmlns:components="using:Quell.Components"
              xmlns:ic="using:FluentIcons.Avalonia"
-              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
              mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="180"
              x:Class="Quell.Components.FooterComponent"
              x:DataType="vm:FooterViewModel"
@@ -92,6 +93,15 @@
         <Style Selector="Button.footer-tab-btn:not(.active):pointerover PathIcon.tab-icon">
             <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
         </Style>
+        <Style Selector="Button.footer-tab-btn.active materialIcons|MaterialIcon.tab-icon">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+        <Style Selector="Button.footer-tab-btn:not(.active) materialIcons|MaterialIcon.tab-icon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        </Style>
+        <Style Selector="Button.footer-tab-btn:not(.active):pointerover materialIcons|MaterialIcon.tab-icon">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
     </UserControl.Styles>
 
     <!-- Reusable Output & Results Panel Component with Auto-Expanding Tabs -->
@@ -154,23 +164,23 @@
                                         <!-- Tab Content Body (Icon + Title + Close) -->
                                         <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="11,4,8,4" VerticalAlignment="Center">
                                             <!-- Icon: Results Table Grid -->
-                                            <ic:SymbolIcon Classes="tab-icon"
-                                                           Symbol="Table"
-                                                           FontSize="12"
+                                            <materialIcons:MaterialIcon Classes="tab-icon"
+                                                           Kind="Table"
+                                                           Width="13" Height="13"
                                                            VerticalAlignment="Center"
                                                            IsVisible="{Binding IsResults}"/>
 
                                             <!-- Icon: Table Schema & Properties -->
-                                            <ic:SymbolIcon Classes="tab-icon"
-                                                           Symbol="TableFreezeColumn"
-                                                           FontSize="12"
+                                            <materialIcons:MaterialIcon Classes="tab-icon"
+                                                           Kind="TableCog"
+                                                           Width="13" Height="13"
                                                            VerticalAlignment="Center"
                                                            IsVisible="{Binding IsSchema}"/>
 
                                             <!-- Icon: Terminal Console -->
-                                            <ic:SymbolIcon Classes="tab-icon"
-                                                           Symbol="Code"
-                                                           FontSize="12"
+                                            <materialIcons:MaterialIcon Classes="tab-icon"
+                                                           Kind="Console"
+                                                           Width="13" Height="13"
                                                            VerticalAlignment="Center"
                                                            IsVisible="{Binding IsTerminal}"/>
 
@@ -187,7 +197,7 @@
                                                     Classes="quell-tab-close-btn"
                                                     Margin="4,0,0,0"
                                                     ToolTip.Tip="Close tab">
-                                                <ui:FASymbolIcon Symbol="Dismiss" FontSize="7.5"/>
+                                                <materialIcons:MaterialIcon Kind="Close" Width="10" Height="10"/>
                                             </Button>
                                         </StackPanel>
                                     </Grid>

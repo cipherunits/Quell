@@ -3,6 +3,7 @@
               xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
               xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
               xmlns:vm="using:Quell.ViewModels"
+              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
               xmlns:ui="using:FluentAvalonia.UI.Controls"
               mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="32"
               x:Class="Quell.Components.EditorTabStripComponent"
@@ -37,6 +38,12 @@
             <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
         </Style>
         <Style Selector="Border.editor-tab:not(.active) ui|FASymbolIcon.tab-icon">
+            <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        </Style>
+        <Style Selector="Border.editor-tab.active materialIcons|MaterialIcon.tab-icon">
+            <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+        <Style Selector="Border.editor-tab:not(.active) materialIcons|MaterialIcon.tab-icon">
             <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
         </Style>
     </UserControl.Styles>
@@ -92,10 +99,10 @@
                                 <!-- Tab Header Body -->
                                 <Grid Grid.Row="1" ColumnDefinitions="Auto, *, Auto" Margin="10,6">
                                     <!-- Document Icon -->
-                                    <ui:FASymbolIcon Grid.Column="0" 
+                                    <materialIcons:MaterialIcon Grid.Column="0" 
                                                      Classes="tab-icon"
-                                                     Symbol="Document" 
-                                                     FontSize="11.5" 
+                                                     Kind="FileCodeOutline" 
+                                                     Width="13" Height="13" 
                                                      Margin="0,0,7,0" 
                                                      VerticalAlignment="Center"/>
 
@@ -115,7 +122,7 @@
                                             Classes="quell-tab-close-btn"
                                             Margin="6,0,0,0"
                                             ToolTip.Tip="Close tab">
-                                        <ui:FASymbolIcon Symbol="Dismiss" FontSize="8"/>
+                                        <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11"/>
                                     </Button>
                                 </Grid>
                             </Grid>
@@ -132,7 +139,7 @@
                     MinHeight="24"
                     Margin="4,0,0,0"
                     ToolTip.Tip="New SQL Query Tab (Ctrl+N)">
-                <ui:FASymbolIcon Symbol="Add" FontSize="11"/>
+                <materialIcons:MaterialIcon Kind="Plus" Width="14" Height="14"/>
             </Button>
         </Grid>
     </Border>

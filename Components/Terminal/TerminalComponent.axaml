@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
              xmlns:vm="using:Quell.ViewModels"
              xmlns:models="using:Quell.Models"
              xmlns:components="using:Quell.Components"
@@ -125,21 +126,21 @@
                                             <MenuItem Header="Close" 
                                                       Command="{Binding CloseSessionCommand}">
                                                 <MenuItem.Icon>
-                                                    <ui:FASymbolIcon Symbol="Dismiss" FontSize="11" />
+                                                    <materialIcons:MaterialIcon Kind="Close" Width="12" Height="12" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
                                             <Separator />
                                             <MenuItem Header="Restart Shell" 
                                                       Command="{Binding RestartSessionCommand}">
                                                 <MenuItem.Icon>
-                                                    <ui:FASymbolIcon Symbol="Sync" FontSize="11" />
+                                                    <materialIcons:MaterialIcon Kind="Restart" Width="12" Height="12" />
                                                 </MenuItem.Icon>
                                             </MenuItem>
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                         <!-- Shell Icon -->
-                                        <ui:FASymbolIcon Symbol="Play" FontSize="10" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center" />
+                                        <materialIcons:MaterialIcon Kind="Console" Width="12" Height="12" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center" />
 
                                         <!-- Title -->
                                         <TextBlock Text="{Binding Title}" FontSize="11.5" VerticalAlignment="Center" />
@@ -153,7 +154,7 @@
                                                 ToolTip.Tip="Close session"
                                                 Command="{Binding CloseSessionCommand}"
                                                 VerticalAlignment="Center">
-                                            <ui:FASymbolIcon Symbol="Dismiss" FontSize="8" />
+                                            <materialIcons:MaterialIcon Kind="Close" Width="10" Height="10" />
                                         </Button>
                                     </StackPanel>
                                 </Button>
@@ -178,7 +179,7 @@
                                     Command="{Binding NewSessionCommand}"
                                     CommandParameter="{x:Null}">
                                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                    <ui:FASymbolIcon Symbol="Add" FontSize="10" Foreground="{DynamicResource AppAccentBrush}" />
+                                    <materialIcons:MaterialIcon Kind="Plus" Width="12" Height="12" Foreground="{DynamicResource AppAccentBrush}" />
                                     <TextBlock Text="New" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource AppButtonForegroundBrush}" />
                                 </StackPanel>
                             </Button>
@@ -204,7 +205,7 @@
                                         </MenuFlyout.ItemContainerTheme>
                                     </MenuFlyout>
                                 </Button.Flyout>
-                                <ui:FASymbolIcon Symbol="ChevronDown" FontSize="8" Foreground="{DynamicResource AppTextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <materialIcons:MaterialIcon Kind="ChevronDown" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Button>
                         </StackPanel>
                     </Border>
@@ -222,7 +223,7 @@
                             CommandParameter="{x:Null}"
                             ToolTip.Tip="Launch pre-connected CLI tool for active database">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Sync" FontSize="10" />
+                            <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="12" Height="12" />
                             <TextBlock Text="{Binding ActiveConnectionBadge}" FontSize="10" FontWeight="SemiBold" />
                         </StackPanel>
                     </Button>
@@ -232,7 +233,7 @@
                             Command="{Binding ClearActiveBufferCommand}"
                             ToolTip.Tip="Clear Terminal Screen (Ctrl+L)">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Clear" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" />
+                            <materialIcons:MaterialIcon Kind="Eraser" Width="12" Height="12" Foreground="{DynamicResource AppAccentBrush}" />
                             <TextBlock Text="Clear" FontSize="11" Foreground="{DynamicResource AppButtonForegroundBrush}" />
                         </StackPanel>
                     </Button>
@@ -242,7 +243,7 @@
                             Command="{Binding ActiveSession.RestartSessionCommand}"
                             ToolTip.Tip="Restart Active Shell">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Sync" FontSize="11" Foreground="#10B981" />
+                            <materialIcons:MaterialIcon Kind="Restart" Width="12" Height="12" Foreground="#10B981" />
                             <TextBlock Text="Restart" FontSize="11" Foreground="{DynamicResource AppButtonForegroundBrush}" />
                         </StackPanel>
                     </Button>
@@ -252,7 +253,7 @@
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Footer.ToggleMaximizeCommand}"
                             ToolTip.Tip="Toggle Terminal Fullscreen / Maximize">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="FullScreen" FontSize="11" Foreground="#F59E0B" />
+                            <materialIcons:MaterialIcon Kind="ArrowExpandAll" Width="12" Height="12" Foreground="#F59E0B" />
                             <TextBlock Text="Maximize" FontSize="11" Foreground="{DynamicResource AppButtonForegroundBrush}" />
                         </StackPanel>
                     </Button>
@@ -263,7 +264,7 @@
                             CommandParameter="{x:Null}"
                             ToolTip.Tip="Terminate active terminal process">
                         <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Dismiss" FontSize="10" Foreground="#EF4444" />
+                            <materialIcons:MaterialIcon Kind="Power" Width="12" Height="12" Foreground="#EF4444" />
                             <TextBlock Text="Kill" FontSize="11" Foreground="#EF4444" />
                         </StackPanel>
                     </Button>
@@ -284,7 +285,7 @@
                     <!-- Icon & Titles -->
                     <StackPanel Spacing="6" HorizontalAlignment="Center">
                         <Border Width="48" Height="48" CornerRadius="24" Background="{DynamicResource AppSurfaceBrush}" BorderBrush="{DynamicResource AppBorderBrush}" BorderThickness="1" HorizontalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Play" FontSize="20" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <materialIcons:MaterialIcon Kind="ConsoleLine" Width="22" Height="22" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <TextBlock Text="Integrated Terminal"
                                    FontSize="16"
@@ -307,7 +308,7 @@
                                     Command="{Binding NewSessionCommand}" CommandParameter="{x:Null}">
                                 <Grid ColumnDefinitions="Auto, *">
                                     <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AppSurfaceMutedBrush}" Margin="0,0,10,0">
-                                        <ui:FASymbolIcon Symbol="Play" FontSize="14" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <materialIcons:MaterialIcon Kind="Console" Width="16" Height="16" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Default Shell" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" />
@@ -325,7 +326,7 @@
                                     Command="{Binding LaunchDatabaseCliCommand}" CommandParameter="{x:Null}">
                                 <Grid ColumnDefinitions="Auto, *">
                                     <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AppSurfaceMutedBrush}" Margin="0,0,10,0">
-                                        <ui:FASymbolIcon Symbol="Sync" FontSize="14" Foreground="#10B981" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="16" Height="16" Foreground="#10B981" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Database CLI" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" />
@@ -343,7 +344,7 @@
                                     Command="{Binding NewSessionCommand}" CommandParameter="{x:Null}">
                                 <Grid ColumnDefinitions="Auto, *">
                                     <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AppSurfaceMutedBrush}" Margin="0,0,10,0">
-                                        <ui:FASymbolIcon Symbol="Code" FontSize="14" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <materialIcons:MaterialIcon Kind="ConsoleLine" Width="16" Height="16" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="New Terminal" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" />
@@ -361,7 +362,7 @@
                                     Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SettingsModal.OpenCommand}" CommandParameter="{x:Null}">
                                 <Grid ColumnDefinitions="Auto, *">
                                     <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" Background="{DynamicResource AppSurfaceMutedBrush}" Margin="0,0,10,0">
-                                        <ui:FASymbolIcon Symbol="Settings" FontSize="14" Foreground="#F59E0B" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <materialIcons:MaterialIcon Kind="TuneVariant" Width="16" Height="16" Foreground="#F59E0B" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                         <TextBlock Text="Configure Terminal" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" />

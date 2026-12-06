@@ -4,6 +4,7 @@
               xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
               xmlns:vm="using:Quell.ViewModels"
               xmlns:ic="using:FluentIcons.Avalonia"
+              xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
               xmlns:ui="using:FluentAvalonia.UI.Controls"
               mc:Ignorable="d" d:DesignWidth="240" d:DesignHeight="300"
               x:Class="Quell.Components.ObjectExplorerEmptyStateComponent">
@@ -13,7 +14,7 @@
             Background="{DynamicResource AppWorkspaceBrush}"
             Margin="8">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10" Margin="16">
-            <ic:SymbolIcon Symbol="Database" FontSize="36" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+            <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="34" Height="34" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
             <TextBlock Text="No Active Connection" 
                        Foreground="{DynamicResource AppTextSecondaryBrush}" 
                        FontSize="12" 
@@ -24,7 +25,7 @@
                     Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}" 
                     HorizontalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ui:FASymbolIcon Symbol="Link" FontSize="11" Foreground="White" VerticalAlignment="Center"/>
+                    <materialIcons:MaterialIcon Kind="PowerPlugOutline" Width="13" Height="13" Foreground="White" VerticalAlignment="Center"/>
                     <TextBlock Text="Connect..." VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
