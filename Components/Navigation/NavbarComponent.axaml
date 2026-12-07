@@ -640,6 +640,12 @@
                             <Separator />
 
                             <!-- ER Diagram & Schema Relations -->
+                            <MenuItem Header="Users &amp; Permissions..." 
+                                      Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenUserManagementModalCommand}">
+                                <MenuItem.Icon>
+                                    <materialIcons:MaterialIcon Kind="AccountKeyOutline" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}" />
+                                </MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="ER Diagram &amp; Schema Relations..." 
                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenDiagramModalCommand}">
                                 <MenuItem.Icon>
@@ -923,6 +929,14 @@
                                                 IsVisible="{Binding FilteredOtherConnections.Count}"/>
 
                                         <!-- Footer actions -->
+                                        <Button Classes="switcher-menu-item"
+                                                Click="OnSwitcherItemClicked"
+                                                Command="{Binding OpenUserManagementModalCommand}">
+                                            <TextBlock Text="Users &amp; permissions…"
+                                                       Foreground="{DynamicResource AppAccentBrush}"
+                                                       FontSize="12.5"
+                                                       VerticalAlignment="Center"/>
+                                        </Button>
                                         <Button Classes="switcher-menu-item"
                                                 Click="OnSwitcherItemClicked"
                                                 Command="{Binding ManageConnectionsCommand}">

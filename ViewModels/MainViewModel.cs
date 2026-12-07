@@ -53,6 +53,9 @@ public partial class MainViewModel : ViewModelBase
     private UpdateModalViewModel _updateModal;
 
     [ObservableProperty]
+    private UserManagementModalViewModel _userManagementModal;
+
+    [ObservableProperty]
     private QueryResultTableViewModel _sampleQueryResult;
 
     [ObservableProperty]
@@ -108,6 +111,21 @@ public partial class MainViewModel : ViewModelBase
         _diagramModal = new DatabaseDiagramModalViewModel();
         _settingsModal = new SettingsModalViewModel();
         _updateModal = new UpdateModalViewModel();
+        _userManagementModal = new UserManagementModalViewModel();
+        _userManagementModal.OpenSqlInEditorCallback = (title, sql) =>
+        {
+            Editor.AddTab();
+            if (Editor.SelectedTab != null)
+            {
+                Editor.SelectedTab.Title = title;
+                Editor.SelectedTab.Text = sql;
+            }
+        };
+        _userManagementModal.OpenConnectModalCallback = () => _connectModal.Open();
+        _userManagementModal.RequestConfirmationCallback = (title, msg, target, onConfirm) =>
+        {
+            _confirmModal.Show(title, msg, target, isDestructive: true, confirmText: "Drop User", onConfirmed: onConfirm);
+        };
         _navbar.RequestCheckForUpdates += () =>
         {
             _ = _updateModal.CheckForUpdatesAsync();
@@ -356,6 +374,11 @@ public partial class MainViewModel : ViewModelBase
         _sidebar.RequestEditConnection = rec =>
         {
             _connectModal.OpenForEdit(rec);
+        };
+
+        _sidebar.ManageUsersCallback = async sessionKey =>
+        {
+            await OpenUserManagementModal(sessionKey);
         };
 
         _sidebar.ConnectionDeleted += rec =>
@@ -1705,6 +1728,12 @@ public partial class MainViewModel : ViewModelBase
     public async Task OpenDiagramModal()
     {
         await OpenDiagramModalInternal(forceRefresh: false);
+    }
+
+    [RelayCommand]
+    public async Task OpenUserManagementModal(string? sessionKey = null)
+    {
+        await UserManagementModal.OpenAsync(sessionKey ?? ResolveActiveSessionKey());
     }
 
     [RelayCommand]

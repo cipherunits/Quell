@@ -1,0 +1,949 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:svc="using:Quell.Services.DatabaseProviders"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:b="using:Quell.Behaviors"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="760"
+             x:Class="Quell.Components.UserManagementModalComponent"
+             x:DataType="vm:UserManagementModalViewModel"
+             IsVisible="{Binding IsOpen}">
+
+    <UserControl.Styles>
+        <Style Selector="TextBox.user-field">
+            <Setter Property="Background" Value="{DynamicResource AppInputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="TextBox.user-field:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderDarkBrush}"/>
+        </Style>
+        <Style Selector="TextBox.user-field:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+
+        <Style Selector="ComboBox.user-combo">
+            <Setter Property="Background" Value="{DynamicResource AppInputBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+
+        <Style Selector="Button.preset-card">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        </Style>
+        <Style Selector="Button.preset-card /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+        <Style Selector="Button.preset-card:not(.active):pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderDarkBrush}"/>
+        </Style>
+        <Style Selector="Button.preset-card:not(.active):pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderDarkBrush}"/>
+        </Style>
+        <Style Selector="Button.preset-card.active">
+            <Setter Property="Background" Value="{DynamicResource AppSegmentedItemActiveBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+        <Style Selector="Button.preset-card.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppSegmentedItemActiveBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+
+        <Style Selector="ListBoxItem.principal-item">
+            <Setter Property="Padding" Value="8,7"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style Selector="Border.user-status-banner">
+            <Setter Property="Background" Value="{DynamicResource AppAccentMutedBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="10,8"/>
+        </Style>
+        <Style Selector="Border.user-status-banner.success">
+            <Setter Property="Background" Value="{DynamicResource AppSuccessBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppSuccessBorderBrush}"/>
+        </Style>
+        <Style Selector="Border.user-status-banner.error">
+            <Setter Property="Background" Value="{DynamicResource AppDangerMutedBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBorderBrush}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <!-- Backdrop -->
+        <Border Classes="modal-backdrop"
+                Focusable="False"
+                FocusAdorner="{x:Null}"
+                Background="{DynamicResource AppModalOverlayBrush}"
+                PointerPressed="OnBackdropPointerPressed"/>
+
+        <!-- Modal Dialog Card -->
+        <Border Classes="modal-dialog-card"
+                Focusable="False"
+                MaxWidth="960"
+                MaxHeight="740"
+                Margin="12"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch">
+            <i:Interaction.Behaviors>
+                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220"/>
+            </i:Interaction.Behaviors>
+
+            <Grid RowDefinitions="Auto, Auto, *, Auto">
+
+                <!-- 1. Header -->
+                <Border Grid.Row="0" Classes="quell-modal-header">
+                    <Grid ColumnDefinitions="Auto, *, Auto">
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource AppAccentBrush}"
+                                CornerRadius="8"
+                                Width="32"
+                                Height="32"
+                                Margin="0,0,12,0"
+                                VerticalAlignment="Center">
+                            <materialIcons:MaterialIcon Kind="AccountKeyOutline"
+                                                        Width="17" Height="17"
+                                                        Foreground="White"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center"/>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="Users &amp; Permissions"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           VerticalAlignment="Center"/>
+                                <Border Background="{Binding ActiveDialectColor}"
+                                        CornerRadius="999"
+                                        Padding="7,1"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding ActiveDialectLabel}"
+                                               FontSize="9.5"
+                                               FontWeight="Bold"
+                                               Foreground="White"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="Create users or roles and assign Read-Only, Read &amp; Write, DDL, or custom table permissions across databases"
+                                       Foreground="{DynamicResource AppTextMutedBrush}"
+                                       FontSize="11"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <Button Classes="panel-icon-btn"
+                                    Command="{Binding RefreshCommand}"
+                                    ToolTip.Tip="Refresh users and databases">
+                                <materialIcons:MaterialIcon Kind="Refresh" Width="14" Height="14"/>
+                            </Button>
+                            <Button Classes="panel-icon-btn"
+                                    Command="{Binding CloseCommand}"
+                                    ToolTip.Tip="Close (Esc)">
+                                <ui:FASymbolIcon Symbol="Dismiss" FontSize="11"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- 2. Target Connection Selector + Compact Mobile Pane Switcher -->
+                <Border Grid.Row="1"
+                        Background="{DynamicResource AppSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="14,8">
+                    <StackPanel Spacing="8">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                            <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0"
+                                           Text="Target Connection:"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+
+                                <ComboBox Grid.Column="1"
+                                          Classes="user-combo"
+                                          MinWidth="200"
+                                          ItemsSource="{Binding AvailableConnections}"
+                                          SelectedItem="{Binding SelectedConnection}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ConnectionSessionOption">
+                                            <TextBlock Text="{Binding FullLabel}" FontSize="12"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+
+                                <Button Grid.Column="2"
+                                        Classes="quell-btn-primary"
+                                        Padding="12,5"
+                                        MinHeight="30"
+                                        Command="{Binding StartNewUserCommand}"
+                                        IsVisible="{Binding IsSupportedEngine}">
+                                    <i:Interaction.Behaviors>
+                                        <b:GpuButtonPressBehavior PressScale="0.94"/>
+                                    </i:Interaction.Behaviors>
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <materialIcons:MaterialIcon Kind="AccountPlusOutline" Width="14" Height="14" Foreground="White" VerticalAlignment="Center"/>
+                                        <TextBlock Text="New User" FontSize="11.5" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <!-- Mobile Only: Users / Editor Switcher -->
+                        <Border Classes="quell-segmented-track"
+                                IsVisible="{Binding IsCompactLayout}">
+                            <UniformGrid Rows="1" Columns="2">
+                                <Button Classes="quell-segmented-tab"
+                                        Classes.active="{Binding IsMobileUsersPane}"
+                                        Command="{Binding SelectMobilePaneCommand}"
+                                        CommandParameter="Users">
+                                    <TextBlock Classes="seg-label" Text="Existing Users"/>
+                                </Button>
+                                <Button Classes="quell-segmented-tab"
+                                        Classes.active="{Binding IsMobileEditorPane}"
+                                        Command="{Binding SelectMobilePaneCommand}"
+                                        CommandParameter="Editor">
+                                    <TextBlock Classes="seg-label" Text="User &amp; Permissions"/>
+                                </Button>
+                            </UniformGrid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Main Body -->
+                <Grid Grid.Row="2">
+                    <!-- Empty State: No Open Connection -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="10"
+                                Margin="24"
+                                IsVisible="{Binding !HasConnection}">
+                        <materialIcons:MaterialIcon Kind="DatabaseOffOutline" Width="36" Height="36" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="No Active Database Connection"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Text="Connect to an MSSQL, PostgreSQL, or MySQL server first to create users and manage permissions."
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   MaxWidth="360"/>
+                        <Button Classes="quell-btn-primary"
+                                Padding="16,7"
+                                Command="{Binding OpenConnectDialogCommand}"
+                                HorizontalAlignment="Center">
+                            <TextBlock Text="Connect to Database…"/>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Unsupported Engine Notice (SQLite) -->
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Spacing="10"
+                                Margin="24"
+                                IsVisible="{Binding IsUnsupportedEngine}">
+                        <materialIcons:MaterialIcon Kind="InformationOutline" Width="36" Height="36" Foreground="{DynamicResource AppAccentBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="SQLite Does Not Use Database Accounts"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Text="SQLite is an embedded local file database without SQL users, roles, or GRANT permissions. Switch the target connection above to MSSQL, PostgreSQL, or MySQL."
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   MaxWidth="420"/>
+                    </StackPanel>
+
+                    <!-- Supported Engine Split Workspace -->
+                    <Grid x:Name="BodySplitGrid"
+                          ColumnDefinitions="256, *"
+                          IsVisible="{Binding IsSupportedEngine}">
+
+                        <!-- LEFT: Existing Users & Roles Directory -->
+                        <Border x:Name="UsersDirectoryPane"
+                                Grid.Column="0"
+                                Background="{DynamicResource AppSidebarBackgroundBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="0,0,1,0"
+                                IsVisible="{Binding ShowUsersPane}">
+                            <Grid RowDefinitions="Auto, Auto, *">
+                                <Border Grid.Row="0" Padding="12,10,12,6">
+                                    <Grid ColumnDefinitions="*, Auto">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="EXISTING USERS &amp; ROLES"
+                                                   FontSize="10.5"
+                                                   FontWeight="Bold"
+                                                   LetterSpacing="0.8"
+                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding FilteredPrincipals.Count}"
+                                                   FontSize="10.5"
+                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="1"
+                                        Classes="quell-input-box"
+                                        Margin="10,0,10,8">
+                                    <Grid ColumnDefinitions="Auto, *">
+                                        <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                        <TextBox Grid.Column="1"
+                                                 Text="{Binding PrincipalSearchFilter, Mode=TwoWay}"
+                                                 PlaceholderText="Filter users or roles…"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 Padding="0"
+                                                 FontSize="12"
+                                                 MinHeight="24"
+                                                 VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+
+                                <ListBox Grid.Row="2"
+                                         ItemsSource="{Binding FilteredPrincipals}"
+                                         SelectedItem="{Binding SelectedPrincipal, Mode=TwoWay}"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="6,0,6,8">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="svc:DatabasePrincipalInfo">
+                                            <Grid ColumnDefinitions="Auto, *, Auto" Margin="2,1">
+                                                <Border Grid.Column="0"
+                                                        Width="26" Height="26"
+                                                        CornerRadius="6"
+                                                        Background="{DynamicResource AppChipActiveBackgroundBrush}"
+                                                        Margin="0,0,8,0"
+                                                        VerticalAlignment="Center">
+                                                    <materialIcons:MaterialIcon Kind="AccountOutline"
+                                                                                Width="14" Height="14"
+                                                                                Foreground="{DynamicResource AppChipActiveForegroundBrush}"
+                                                                                HorizontalAlignment="Center"
+                                                                                VerticalAlignment="Center"/>
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                    <TextBlock Text="{Binding DisplayName}"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding RolesSummary}"
+                                                               FontSize="10.5"
+                                                               Foreground="{DynamicResource AppTextMutedBrush}"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+
+                                                <Button Grid.Column="2"
+                                                        Classes="panel-icon-btn"
+                                                        Width="24" Height="24"
+                                                        Command="{Binding $parent[UserControl].((vm:UserManagementModalViewModel)DataContext).RequestDeletePrincipalCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip.Tip="Drop user/role">
+                                                    <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="12" Height="12" Foreground="{DynamicResource AppDangerForegroundBrush}"/>
+                                                </Button>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
+                        </Border>
+
+                        <!-- RIGHT: Create / Edit User & Permissions Workspace -->
+                        <Grid x:Name="UserEditorPane"
+                              Grid.Column="1"
+                              RowDefinitions="Auto, *"
+                              IsVisible="{Binding ShowEditorPane}">
+
+                            <!-- Editor Sub-Tabs -->
+                            <Border Grid.Row="0"
+                                    Background="{DynamicResource AppWorkspaceBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="14,8">
+                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                    <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                                        <Border Grid.Column="0"
+                                                Background="{DynamicResource AppChipActiveBackgroundBrush}"
+                                                CornerRadius="999"
+                                                Padding="8,2"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ModeBadgeText}"
+                                                       FontSize="9.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="{DynamicResource AppChipActiveForegroundBrush}"/>
+                                        </Border>
+
+                                        <Border Grid.Column="2" Classes="quell-segmented-track">
+                                            <UniformGrid Rows="1" Columns="3">
+                                                <Button Classes="quell-segmented-tab"
+                                                        Classes.active="{Binding IsIdentityTab}"
+                                                        Command="{Binding SelectEditorTabCommand}"
+                                                        CommandParameter="Identity">
+                                                    <TextBlock Classes="seg-label" Text="Identity &amp; Presets"/>
+                                                </Button>
+                                                <Button Classes="quell-segmented-tab"
+                                                        Classes.active="{Binding IsPermissionsTab}"
+                                                        Command="{Binding SelectEditorTabCommand}"
+                                                        CommandParameter="Permissions">
+                                                    <TextBlock Classes="seg-label" Text="Granular &amp; Tables"/>
+                                                </Button>
+                                                <Button Classes="quell-segmented-tab"
+                                                        Classes.active="{Binding IsSqlPreviewTab}"
+                                                        Command="{Binding SelectEditorTabCommand}"
+                                                        CommandParameter="SqlPreview">
+                                                    <TextBlock Classes="seg-label" Text="SQL Preview"/>
+                                                </Button>
+                                            </UniformGrid>
+                                        </Border>
+                                    </Grid>
+                                </ScrollViewer>
+                            </Border>
+
+                            <!-- Tab Body -->
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="16,14" Spacing="12">
+
+                                    <!-- TAB 1: IDENTITY, TARGET DATABASES & ACCESS PRESETS -->
+                                    <StackPanel Spacing="12" IsVisible="{Binding IsIdentityTab}">
+
+                                        <!-- Account Details Card -->
+                                        <Border Classes="quell-card" Padding="14,12">
+                                            <StackPanel Spacing="10">
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="ACCOUNT DETAILS"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               LetterSpacing="0.6"
+                                                               Foreground="{DynamicResource AppTextMutedBrush}"
+                                                               VerticalAlignment="Center"/>
+
+                                                    <!-- Account Type Toggle (User vs Role) for MSSQL / PG -->
+                                                    <Border Grid.Column="1"
+                                                            Classes="quell-segmented-track"
+                                                            IsVisible="{Binding SupportsRoleAccountKind}">
+                                                        <UniformGrid Rows="1" Columns="2">
+                                                            <Button Classes="quell-segmented-tab"
+                                                                    Classes.active="{Binding IsUserAccountKind}"
+                                                                    Command="{Binding SelectAccountKindCommand}"
+                                                                    CommandParameter="UserWithLogin">
+                                                                <TextBlock Classes="seg-label" Text="User (Login)"/>
+                                                            </Button>
+                                                            <Button Classes="quell-segmented-tab"
+                                                                    Classes.active="{Binding IsRoleAccountKind}"
+                                                                    Command="{Binding SelectAccountKindCommand}"
+                                                                    CommandParameter="RoleOnly">
+                                                                <TextBlock Classes="seg-label" Text="Role (Group)"/>
+                                                            </Button>
+                                                        </UniformGrid>
+                                                    </Border>
+                                                </Grid>
+
+                                                <Grid ColumnDefinitions="*, 10, *" RowDefinitions="Auto, Auto" RowSpacing="8">
+                                                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                                                        <TextBlock Text="Username / Role Name"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                        <TextBox Classes="user-field"
+                                                                 Text="{Binding Username, Mode=TwoWay}"
+                                                                 IsReadOnly="{Binding IsEditMode}"
+                                                                 PlaceholderText="e.g. readonly_app"/>
+                                                    </StackPanel>
+
+                                                    <!-- MySQL Host -->
+                                                    <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4" IsVisible="{Binding IsMySql}">
+                                                        <Grid ColumnDefinitions="*, Auto">
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="Host"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                                                       VerticalAlignment="Center"/>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                                                <Button Classes="classic-tool-btn" Padding="6,1" MinHeight="20" FontSize="10"
+                                                                        Command="{Binding SetHostPresetCommand}" CommandParameter="%" Content="%"/>
+                                                                <Button Classes="classic-tool-btn" Padding="6,1" MinHeight="20" FontSize="10"
+                                                                        Command="{Binding SetHostPresetCommand}" CommandParameter="localhost" Content="localhost"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                        <TextBox Classes="user-field"
+                                                                 Text="{Binding Host, Mode=TwoWay}"
+                                                                 IsReadOnly="{Binding IsEditMode}"
+                                                                 PlaceholderText="%"/>
+                                                    </StackPanel>
+
+                                                    <!-- Schema (MSSQL / PG) -->
+                                                    <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4" IsVisible="{Binding !IsMySql}">
+                                                        <TextBlock Text="Target Schema"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                        <TextBox Classes="user-field"
+                                                                 Text="{Binding TargetSchema, Mode=TwoWay}"
+                                                                 PlaceholderText="public / dbo"/>
+                                                    </StackPanel>
+
+                                                    <!-- Password & Confirm -->
+                                                    <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4" IsVisible="{Binding ShowPasswordInputs}">
+                                                        <TextBlock Text="{Binding PasswordLabel}"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                        <Grid>
+                                                            <TextBox Classes="user-field"
+                                                                     Text="{Binding Password, Mode=TwoWay}"
+                                                                     PasswordChar="*"
+                                                                     RevealPassword="{Binding IsPasswordRevealed}"
+                                                                     Padding="10,0,32,0"
+                                                                     PlaceholderText="Strong password"/>
+                                                            <Button Classes="quell-tab-close-btn"
+                                                                    HorizontalAlignment="Right"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="0,0,6,0"
+                                                                    Width="22" Height="22"
+                                                                    Command="{Binding TogglePasswordVisibilityCommand}"
+                                                                    ToolTip.Tip="Show / Hide Password">
+                                                                <ui:FASymbolIcon Symbol="Preview" FontSize="11"/>
+                                                            </Button>
+                                                        </Grid>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4" IsVisible="{Binding ShowPasswordInputs}">
+                                                        <TextBlock Text="Confirm Password"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                        <TextBox Classes="user-field"
+                                                                 Text="{Binding ConfirmPassword, Mode=TwoWay}"
+                                                                 PasswordChar="*"
+                                                                 RevealPassword="{Binding IsPasswordRevealed}"
+                                                                 PlaceholderText="Repeat password"/>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <CheckBox IsChecked="{Binding CreateServerLogin, Mode=TwoWay}"
+                                                          Content="Create / update server-level LOGIN (recommended for MSSQL)"
+                                                          FontSize="11.5"
+                                                          Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                                          IsVisible="{Binding IsMssql}"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Multi-Database Target Selector Card -->
+                                        <Border Classes="quell-card" Padding="14,12">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="TARGET DATABASES ON THIS SERVER"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               LetterSpacing="0.6"
+                                                               Foreground="{DynamicResource AppTextMutedBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                        <Button Classes="classic-tool-btn"
+                                                                Command="{Binding SelectCurrentDatabaseOnlyCommand}"
+                                                                Content="Active DB Only"/>
+                                                        <Button Classes="classic-tool-btn"
+                                                                Command="{Binding SelectAllDatabasesCommand}"
+                                                                Content="Select All"/>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding TargetDatabases}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel Orientation="Horizontal"/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:SelectableDatabaseOption">
+                                                                <Border Background="{DynamicResource AppSurfaceBrush}"
+                                                                        BorderBrush="{DynamicResource AppBorderBrush}"
+                                                                        BorderThickness="1"
+                                                                        CornerRadius="6"
+                                                                        Padding="8,4"
+                                                                        Margin="0,0,6,6">
+                                                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                              Content="{Binding Name}"
+                                                                              FontSize="11.5"
+                                                                              Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Access Presets Card -->
+                                        <Border Classes="quell-card" Padding="14,12">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="ACCESS LEVEL PRESETS"
+                                                           FontSize="10.5"
+                                                           FontWeight="Bold"
+                                                           LetterSpacing="0.6"
+                                                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+
+                                                <UniformGrid Columns="2" HorizontalAlignment="Stretch">
+                                                    <Button Classes="preset-card"
+                                                            Classes.active="{Binding IsReadOnlyPreset}"
+                                                            Command="{Binding SelectPresetCommand}"
+                                                            CommandParameter="ReadOnly"
+                                                            Margin="0,0,6,6">
+                                                        <StackPanel Spacing="2">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <materialIcons:MaterialIcon Kind="EyeOutline" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                                                <TextBlock Text="Read-Only" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="SELECT only on tables &amp; views; no writes or schema changes." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Classes="preset-card"
+                                                            Classes.active="{Binding IsReadWritePreset}"
+                                                            Command="{Binding SelectPresetCommand}"
+                                                            CommandParameter="ReadWrite"
+                                                            Margin="0,0,0,6">
+                                                        <StackPanel Spacing="2">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <materialIcons:MaterialIcon Kind="PencilOutline" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                                                <TextBlock Text="Read &amp; Write" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="SELECT, INSERT, UPDATE, DELETE &amp; EXECUTE for app services." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Classes="preset-card"
+                                                            Classes.active="{Binding IsDeveloperPreset}"
+                                                            Command="{Binding SelectPresetCommand}"
+                                                            CommandParameter="DeveloperDdl"
+                                                            Margin="0,0,6,0">
+                                                        <StackPanel Spacing="2">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <materialIcons:MaterialIcon Kind="CodeBraces" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                                                <TextBlock Text="Developer / DDL" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="Read/Write plus CREATE, ALTER, DROP &amp; INDEX permissions." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button Classes="preset-card"
+                                                            Classes.active="{Binding IsAdminPreset}"
+                                                            Command="{Binding SelectPresetCommand}"
+                                                            CommandParameter="AdminOwner">
+                                                        <StackPanel Spacing="2">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <materialIcons:MaterialIcon Kind="ShieldCrownOutline" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                                                <TextBlock Text="Admin / Owner" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Text="Full privileges / db_owner control on selected database(s)." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </Button>
+                                                </UniformGrid>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- TAB 2: GRANULAR PRIVILEGES, ENGINE ROLES & PER-TABLE SCOPE -->
+                                    <StackPanel Spacing="12" IsVisible="{Binding IsPermissionsTab}">
+
+                                        <!-- Scope Switcher -->
+                                        <Border Classes="quell-card" Padding="14,12">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="PERMISSION SCOPE"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               LetterSpacing="0.6"
+                                                               Foreground="{DynamicResource AppTextMutedBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                    <Border Grid.Column="1" Classes="quell-segmented-track">
+                                                        <UniformGrid Rows="1" Columns="2">
+                                                            <Button Classes="quell-segmented-tab"
+                                                                    Classes.active="{Binding IsEntireDatabaseScope}"
+                                                                    Command="{Binding SelectScopeModeCommand}"
+                                                                    CommandParameter="EntireDatabase">
+                                                                <TextBlock Classes="seg-label" Text="Entire Database"/>
+                                                            </Button>
+                                                            <Button Classes="quell-segmented-tab"
+                                                                    Classes.active="{Binding IsSpecificTablesScope}"
+                                                                    Command="{Binding SelectScopeModeCommand}"
+                                                                    CommandParameter="SpecificTables">
+                                                                <TextBlock Classes="seg-label" Text="Specific Tables"/>
+                                                            </Button>
+                                                        </UniformGrid>
+                                                    </Border>
+                                                </Grid>
+
+                                                <StackPanel Spacing="4">
+                                                    <CheckBox IsChecked="{Binding IncludeDefaultPrivileges, Mode=TwoWay}"
+                                                              Content="Apply ALTER DEFAULT PRIVILEGES to future tables in PostgreSQL"
+                                                              FontSize="11.5"
+                                                              Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                                              IsVisible="{Binding IsPostgres}"/>
+                                                    <CheckBox IsChecked="{Binding WithGrantOption, Mode=TwoWay}"
+                                                              Content="Allow user to grant these privileges to others (WITH GRANT OPTION)"
+                                                              FontSize="11.5"
+                                                              Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                    <CheckBox IsChecked="{Binding ReplaceExistingPermissions, Mode=TwoWay}"
+                                                              Content="Revoke previously granted privileges/roles before applying (Edit Mode)"
+                                                              FontSize="11.5"
+                                                              Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                                              IsVisible="{Binding IsEditMode}"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Entire Database Granular Privileges -->
+                                        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding IsEntireDatabaseScope}">
+                                            <StackPanel Spacing="10">
+                                                <TextBlock Text="STATEMENT &amp; OBJECT PRIVILEGES"
+                                                           FontSize="10.5"
+                                                           FontWeight="Bold"
+                                                           LetterSpacing="0.6"
+                                                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                                <WrapPanel Orientation="Horizontal">
+                                                    <CheckBox IsChecked="{Binding AllowSelect, Mode=TwoWay}" Content="SELECT" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowInsert, Mode=TwoWay}" Content="INSERT" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowUpdate, Mode=TwoWay}" Content="UPDATE" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowDelete, Mode=TwoWay}" Content="DELETE" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowExecute, Mode=TwoWay}" Content="EXECUTE" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowCreate, Mode=TwoWay}" Content="CREATE" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowAlter, Mode=TwoWay}" Content="ALTER" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowDrop, Mode=TwoWay}" Content="DROP" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowIndex, Mode=TwoWay}" Content="INDEX" Margin="0,0,14,6" FontSize="12"/>
+                                                    <CheckBox IsChecked="{Binding AllowReferences, Mode=TwoWay}" Content="REFERENCES" Margin="0,0,14,6" FontSize="12"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Engine Roles & Attributes (MSSQL / PostgreSQL) -->
+                                        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding EngineRoleOptions.Count}">
+                                            <StackPanel Spacing="8">
+                                                <TextBlock Text="ENGINE ROLES &amp; ATTRIBUTES"
+                                                           FontSize="10.5"
+                                                           FontWeight="Bold"
+                                                           LetterSpacing="0.6"
+                                                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                                <ItemsControl ItemsSource="{Binding EngineRoleOptions}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:SelectableEngineRoleOption">
+                                                            <Grid ColumnDefinitions="Auto, *" Margin="0,2">
+                                                                <CheckBox Grid.Column="0"
+                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                          Content="{Binding Name}"
+                                                                          FontSize="12"
+                                                                          FontWeight="SemiBold"
+                                                                          MinWidth="150"/>
+                                                                <TextBlock Grid.Column="1"
+                                                                           Text="{Binding Description}"
+                                                                           FontSize="11"
+                                                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                                                           VerticalAlignment="Center"/>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Specific Tables Matrix -->
+                                        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding IsSpecificTablesScope}">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="6">
+                                                    <Border Grid.Column="0" Classes="quell-input-box" Height="30">
+                                                        <TextBox Text="{Binding TableFilterText, Mode=TwoWay}"
+                                                                 PlaceholderText="Filter tables…"
+                                                                 Background="Transparent"
+                                                                 BorderThickness="0"
+                                                                 Padding="0"
+                                                                 FontSize="11.5"
+                                                                 MinHeight="22"
+                                                                 VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <Button Grid.Column="1" Classes="classic-tool-btn" Command="{Binding SetAllTablesReadOnlyCommand}" Content="All Read-Only"/>
+                                                    <Button Grid.Column="2" Classes="classic-tool-btn" Command="{Binding ClearAllTablePrivilegesCommand}" Content="Clear"/>
+                                                </Grid>
+
+                                                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsControl ItemsSource="{Binding FilteredTablePrivileges}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:TablePrivilegeItemViewModel">
+                                                                <Border BorderBrush="{DynamicResource AppBorderLightBrush}"
+                                                                        BorderThickness="0,0,0,1"
+                                                                        Padding="2,4">
+                                                                    <Grid ColumnDefinitions="*, Auto, Auto, Auto, Auto" ColumnSpacing="10">
+                                                                        <TextBlock Grid.Column="0"
+                                                                                   Text="{Binding TableName}"
+                                                                                   FontSize="11.5"
+                                                                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                                                   VerticalAlignment="Center"
+                                                                                   TextTrimming="CharacterEllipsis"/>
+                                                                        <CheckBox Grid.Column="1" IsChecked="{Binding Select, Mode=TwoWay}" Content="SEL" FontSize="11"/>
+                                                                        <CheckBox Grid.Column="2" IsChecked="{Binding Insert, Mode=TwoWay}" Content="INS" FontSize="11"/>
+                                                                        <CheckBox Grid.Column="3" IsChecked="{Binding Update, Mode=TwoWay}" Content="UPD" FontSize="11"/>
+                                                                        <CheckBox Grid.Column="4" IsChecked="{Binding Delete, Mode=TwoWay}" Content="DEL" FontSize="11"/>
+                                                                    </Grid>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- TAB 3: LIVE SQL PREVIEW & EXISTING GRANTS -->
+                                    <StackPanel Spacing="12" IsVisible="{Binding IsSqlPreviewTab}">
+                                        <Border Classes="quell-card" Padding="14,12">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*, Auto">
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="GENERATED SQL SCRIPT"
+                                                               FontSize="10.5"
+                                                               FontWeight="Bold"
+                                                               LetterSpacing="0.6"
+                                                               Foreground="{DynamicResource AppTextMutedBrush}"
+                                                               VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1"
+                                                            Classes="classic-tool-btn"
+                                                            Command="{Binding CopySqlCommand}"
+                                                            Content="Copy SQL"/>
+                                                </Grid>
+                                                <TextBox Text="{Binding GeneratedSqlPreview}"
+                                                         IsReadOnly="True"
+                                                         AcceptsReturn="True"
+                                                         TextWrapping="Wrap"
+                                                         FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                                                         FontSize="11.5"
+                                                         MinHeight="200"
+                                                         MaxHeight="300"
+                                                         Background="{DynamicResource AppInputBackgroundBrush}"
+                                                         Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                         BorderBrush="{DynamicResource AppBorderBrush}"
+                                                         BorderThickness="1"
+                                                         CornerRadius="8"
+                                                         Padding="10"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding HasExistingGrantsSummary}">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="CURRENTLY DETECTED GRANTS"
+                                                           FontSize="10.5"
+                                                           FontWeight="Bold"
+                                                           LetterSpacing="0.6"
+                                                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                                <TextBox Text="{Binding ExistingGrantsSummary}"
+                                                         IsReadOnly="True"
+                                                         AcceptsReturn="True"
+                                                         TextWrapping="Wrap"
+                                                         FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                                                         FontSize="11"
+                                                         MaxHeight="130"
+                                                         Background="{DynamicResource AppInputBackgroundBrush}"
+                                                         Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                                         BorderBrush="{DynamicResource AppBorderBrush}"
+                                                         BorderThickness="1"
+                                                         CornerRadius="8"
+                                                         Padding="8"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <!-- Status Banner -->
+                                    <Border Classes="user-status-banner"
+                                            Classes.success="{Binding IsStatusSuccess}"
+                                            Classes.error="{Binding IsStatusError}"
+                                            IsVisible="{Binding HasStatusMessage}">
+                                        <TextBlock Text="{Binding StatusMessage}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                   TextWrapping="Wrap"/>
+                                    </Border>
+
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Grid>
+                </Grid>
+
+                <!-- 4. Footer -->
+                <Border Grid.Row="3" Classes="quell-modal-footer">
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                        <Grid ColumnDefinitions="Auto, *, Auto" ColumnSpacing="10">
+                            <Button Grid.Column="0"
+                                    Classes="classic-tool-btn"
+                                    Command="{Binding OpenSqlInEditorCommand}"
+                                    IsVisible="{Binding IsSupportedEngine}"
+                                    Content="Open SQL in Editor"/>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                <Button Classes="classic-tool-btn"
+                                        Command="{Binding CloseCommand}"
+                                        Content="Close"/>
+                                <Button Classes="quell-btn-primary"
+                                        Padding="16,6"
+                                        Command="{Binding ApplyCommand}"
+                                        IsEnabled="{Binding !IsExecuting}"
+                                        IsVisible="{Binding IsSupportedEngine}"
+                                        Content="{Binding PrimaryActionText}">
+                                    <i:Interaction.Behaviors>
+                                        <b:GpuButtonPressBehavior PressScale="0.94"/>
+                                    </i:Interaction.Behaviors>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -83,6 +83,7 @@ public partial class DatabaseConnectionTreeNode : SidebarTreeNodeBase
     public Action<DatabaseConnectionTreeNode>? EditAction { get; set; }
     public Func<DatabaseConnectionTreeNode, Task>? RefreshAction { get; set; }
     public Func<DatabaseConnectionTreeNode, Task>? DeleteAction { get; set; }
+    public Func<DatabaseConnectionTreeNode, Task>? ManageUsersAction { get; set; }
 
     [RelayCommand]
     public async Task ConnectAsync()
@@ -123,6 +124,15 @@ public partial class DatabaseConnectionTreeNode : SidebarTreeNodeBase
         if (DeleteAction != null)
         {
             await DeleteAction(this);
+        }
+    }
+
+    [RelayCommand]
+    public async Task ManageUsersAsync()
+    {
+        if (ManageUsersAction != null)
+        {
+            await ManageUsersAction(this);
         }
     }
 

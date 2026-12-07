@@ -328,6 +328,7 @@ public partial class SidebarViewModel : ViewModelBase
     public Func<string, string, string, Task>? GenerateTableScriptCallback { get; set; }
     public Action<string, string, string, Action>? RequestTruncateConfirmationCallback { get; set; }
     public Action<string, string, Action>? RequestClearHistoryConfirmationCallback { get; set; }
+    public Func<string?, Task>? ManageUsersCallback { get; set; }
     public event Action<ConnectionRecord>? ConnectionDeleted;
     public event Action<ConnectionRecord>? ConnectionDisconnected;
 
@@ -577,6 +578,7 @@ public partial class SidebarViewModel : ViewModelBase
         node.EditAction = EditDatabaseNode;
         node.RefreshAction = RefreshDatabaseNodeAsync;
         node.DeleteAction = DeleteDatabaseNodeAsync;
+        node.ManageUsersAction = ManageDatabaseNodeUsersAsync;
         node.ExpandConnectAction = ConnectDatabaseNodeAsync;
 
         node.OpenTableDataAction = ExecuteTableLast100Async;
@@ -1016,6 +1018,38 @@ public partial class SidebarViewModel : ViewModelBase
     {
         if (record == null) return;
         RequestEditConnection?.Invoke(record);
+    }
+
+    public async Task ManageDatabaseNodeUsersAsync(DatabaseConnectionTreeNode? node)
+    {
+        if (node == null) return;
+        if (!node.IsConnected)
+        {
+            await ConnectDatabaseNodeAsync(node);
+        }
+        if (ManageUsersCallback != null)
+        {
+            await ManageUsersCallback.Invoke(node.ConnectionKey);
+        }
+    }
+
+    [RelayCommand]
+    public async Task ManageSavedConnectionUsersAsync(ConnectionRecord? record)
+    {
+        if (record == null) return;
+        string sessionKey = record.Id > 0 ? $"id_{record.Id}" : $"{record.DatabaseType}_{record.Server}_{record.Port}_{record.DatabaseName}";
+        if (!DatabaseSessionService.Instance.IsSessionOpen(sessionKey))
+        {
+            var matchingNode = DatabaseNodes.FirstOrDefault(n => n.ConnectionKey == sessionKey);
+            if (matchingNode != null)
+            {
+                await ConnectDatabaseNodeAsync(matchingNode);
+            }
+        }
+        if (ManageUsersCallback != null)
+        {
+            await ManageUsersCallback.Invoke(sessionKey);
+        }
     }
 
     [RelayCommand]

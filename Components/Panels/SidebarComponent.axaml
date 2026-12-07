@@ -1341,6 +1341,9 @@
                                                             <MenuItem Header="Edit Connection…"
                                                                       Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).EditSavedConnectionCommand}"
                                                                       CommandParameter="{Binding}"/>
+                                                            <MenuItem Header="Users &amp; Permissions…"
+                                                                      Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).ManageSavedConnectionUsersCommand}"
+                                                                      CommandParameter="{Binding}"/>
                                                             <MenuItem Header="Open in Terminal (CLI)"
                                                                       Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).LaunchCliInTerminalCommand}"/>
                                                             <Separator/>

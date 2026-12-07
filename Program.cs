@@ -88,9 +88,59 @@ sealed class Program
             {
                 throw new Exception("SettingsModal failed to restore vertical category sidebar at 820px!");
             }
+
+            var userModalTest = new Quell.Components.UserManagementModalComponent { DataContext = mobileVm.UserManagementModal };
+            userModalTest.UpdateResponsiveLayout(390);
+            if (!mobileVm.UserManagementModal.IsCompactLayout || mobileVm.UserManagementModal.ShowUsersPane)
+            {
+                throw new Exception("UserManagementModal did not switch to compact single-pane mode at 390px!");
+            }
+            userModalTest.UpdateResponsiveLayout(960);
+            if (mobileVm.UserManagementModal.IsCompactLayout || !mobileVm.UserManagementModal.ShowUsersPane || !mobileVm.UserManagementModal.ShowEditorPane)
+            {
+                throw new Exception("UserManagementModal failed to restore split desktop layout at 960px!");
+            }
+            userModalTest.DataContext = null;
+
             mainView.DataContext = null;
             settingsModalTest.DataContext = null;
             Console.WriteLine("[Success] Responsive Mobile (390x844) & Tablet/Desktop (960x1200) layout verification passed!");
+
+            // Verify Multi-Engine DatabaseUserService DDL/DCL generation & escaping
+            Console.WriteLine("\n[Action] Verifying DatabaseUserService multi-engine SQL generation...");
+            var roReq = new Quell.Services.DatabaseProviders.UserManagementRequest
+            {
+                Username = "ro_reader",
+                Password = "P@ss'123",
+                Host = "%",
+                ActiveConnectionDatabase = "Analytics",
+                TargetDatabases = new System.Collections.Generic.List<string> { "Analytics", "Sales" },
+                Preset = Quell.Services.DatabaseProviders.DatabaseAccessPreset.ReadOnly,
+                AllowSelect = true,
+                CreateServerLogin = true,
+                IncludeDefaultPrivileges = true
+            };
+            string mssqlRo = Quell.Services.DatabaseProviders.DatabaseUserService.Instance.BuildCreateOrUpdateSql(Quell.Services.DatabaseProviders.DatabaseType.MSSQL, roReq);
+            if (!mssqlRo.Contains("CREATE LOGIN [ro_reader]", StringComparison.Ordinal) ||
+                !mssqlRo.Contains("USE [Sales];", StringComparison.Ordinal) ||
+                !mssqlRo.Contains("ALTER ROLE [db_datareader] ADD MEMBER [ro_reader];", StringComparison.Ordinal))
+            {
+                throw new Exception($"MSSQL Read-Only SQL generation failed:\n{mssqlRo}");
+            }
+            string pgRo = Quell.Services.DatabaseProviders.DatabaseUserService.Instance.BuildCreateOrUpdateSql(Quell.Services.DatabaseProviders.DatabaseType.PostgreSQL, roReq);
+            if (!pgRo.Contains("CREATE ROLE \"ro_reader\" WITH LOGIN PASSWORD 'P@ss''123'", StringComparison.Ordinal) ||
+                !pgRo.Contains("GRANT CONNECT ON DATABASE \"Sales\" TO \"ro_reader\";", StringComparison.Ordinal) ||
+                !pgRo.Contains("GRANT SELECT ON ALL TABLES IN SCHEMA \"public\" TO \"ro_reader\";", StringComparison.Ordinal))
+            {
+                throw new Exception($"PostgreSQL Read-Only SQL generation failed:\n{pgRo}");
+            }
+            string mysqlRo = Quell.Services.DatabaseProviders.DatabaseUserService.Instance.BuildCreateOrUpdateSql(Quell.Services.DatabaseProviders.DatabaseType.MySQL, roReq);
+            if (!mysqlRo.Contains("CREATE USER IF NOT EXISTS 'ro_reader'@'%' IDENTIFIED BY 'P@ss''123';", StringComparison.Ordinal) ||
+                !mysqlRo.Contains("GRANT SELECT, SHOW VIEW ON `Sales`.* TO 'ro_reader'@'%';", StringComparison.Ordinal))
+            {
+                throw new Exception($"MySQL Read-Only SQL generation failed:\n{mysqlRo}");
+            }
+            Console.WriteLine("[Success] DatabaseUserService multi-engine SQL generation verified!");
 
             Console.WriteLine($"[Initial State]");
             Console.WriteLine($"Sidebar: Visible={vm.Sidebar.IsVisible}, ColWidth={window.MainGrid.ColumnDefinitions[0].Width}");

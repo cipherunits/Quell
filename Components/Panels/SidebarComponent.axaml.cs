@@ -414,6 +414,14 @@ public partial class SidebarComponent : UserControl
         editItem.Click += (_, _) => dbNode.Edit();
         menu.Items.Add(editItem);
 
+        var usersItem = new MenuItem
+        {
+            Header = "Users & Permissions…",
+            Icon = new FASymbolIcon { Symbol = FASymbol.People, FontSize = 12, Foreground = Brush.Parse("#4F6FFF") }
+        };
+        usersItem.Click += async (_, _) => await dbNode.ManageUsersAsync();
+        menu.Items.Add(usersItem);
+
         if (dbNode.IsConnected)
         {
             var refreshItem = new MenuItem
@@ -559,6 +567,14 @@ public partial class SidebarComponent : UserControl
         };
         editItem.Click += (_, _) => vm.EditSavedConnection(record);
         menu.Items.Add(editItem);
+
+        var usersItem = new MenuItem
+        {
+            Header = "Users & Permissions…",
+            Icon = new FASymbolIcon { Symbol = FASymbol.People, FontSize = 12, Foreground = Brush.Parse("#4F6FFF") }
+        };
+        usersItem.Click += async (_, _) => await vm.ManageSavedConnectionUsersAsync(record);
+        menu.Items.Add(usersItem);
 
         menu.Items.Add(new Separator());
 
