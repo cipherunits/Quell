@@ -70,6 +70,7 @@ For complete API details, directory layout, and copy-pasteable XAML/C# examples,
 | `UpdateModalComponent` | `UpdateModalViewModel` | 3-step update flow: Available -> Downloading -> Ready (`ZIndex="106"`) |
 | `ImportDataModalComponent` | `ImportDataModalViewModel` | Visual Excel/CSV import & column mapping via `MappingSurfaceControl` (`ZIndex="107"`) |
 | `ForeignKeyInspectorModalComponent` | `ForeignKeyInspectorModalViewModel` (`SampleQueryResult.ForeignKeyInspectorModal`) | Quick foreign-key referenced record inspector (`ZIndex="108"`) |
+| `UserManagementModalComponent` | `UserManagementModalViewModel` | Multi-engine user, role, and permission management modal (`ZIndex="109"`) |
 
 ### 2.5 Settings Sub-Components (`Components/Settings/`)
 All bind to `SettingsModalViewModel` inside `SettingsModalComponent`:

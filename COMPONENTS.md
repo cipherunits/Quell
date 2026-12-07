@@ -49,7 +49,8 @@ Components/
 │   ├── ForeignKeyInspectorModalComponent.axaml   # Quick foreign-key referenced record inspector modal
 │   ├── DatabaseDiagramModalComponent.axaml       # Interactive pan/zoom ER diagram modal (+ DiagramSurfaceControl.cs)
 │   ├── SettingsModalComponent.axaml              # Composed preferences & customization dialog
-│   └── UpdateModalComponent.axaml                # 3-step software update modal (Available -> Downloading -> Ready)
+│   ├── UpdateModalComponent.axaml                # 3-step software update modal (Available -> Downloading -> Ready)
+│   └── UserManagementModalComponent.axaml        # Multi-engine database user, role & permission manager modal
 │
 ├── Settings/
 │   ├── SettingsCategoriesNavComponent.axaml      # Categories navigation sidebar for Settings modal

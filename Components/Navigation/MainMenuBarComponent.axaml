@@ -37,6 +37,8 @@
                         <MenuItem Header="Connect to Database..." 
                                   InputGesture="Ctrl+Shift+C"
                                   Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ConnectModal.OpenCommand}" />
+                        <MenuItem Header="Users &amp; Permissions..." 
+                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenUserManagementModalCommand}" />
                         <MenuItem Header="Export Results to File..." 
                                   Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ExportModal.OpenCommand}" />
                         <Separator />

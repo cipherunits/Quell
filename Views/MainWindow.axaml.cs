@@ -252,11 +252,16 @@ public partial class MainWindow : Window
         if (e.Handled || _viewModel == null) return;
 
         // If a modal dialog is open, do not execute workspace shortcuts (except Escape)
-        if (_viewModel.SettingsModal.IsOpen || _viewModel.ConnectModal.IsOpen || _viewModel.ConfirmModal.IsOpen || _viewModel.ExportModal.IsOpen || _viewModel.DiagramModal.IsOpen || _viewModel.ImportModal.IsOpen)
+        if (_viewModel.SettingsModal.IsOpen || _viewModel.ConnectModal.IsOpen || _viewModel.ConfirmModal.IsOpen || _viewModel.ExportModal.IsOpen || _viewModel.DiagramModal.IsOpen || _viewModel.ImportModal.IsOpen || _viewModel.UserManagementModal.IsOpen)
         {
             if (e.Key == Key.Escape)
             {
-                if (_viewModel.DiagramModal.IsOpen)
+                if (_viewModel.UserManagementModal.IsOpen)
+                {
+                    _viewModel.UserManagementModal.IsOpen = false;
+                    e.Handled = true;
+                }
+                else if (_viewModel.DiagramModal.IsOpen)
                 {
                     _viewModel.DiagramModal.IsOpen = false;
                     e.Handled = true;
