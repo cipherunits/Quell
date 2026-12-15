@@ -43,6 +43,16 @@ sealed class Program
             Console.WriteLine("\n[Action] Verifying Responsive Mobile & Tablet Layout (MainView, Navbar, SettingsModal)...");
             var mobileVm = new Quell.ViewModels.MainViewModel();
             var mainView = new Quell.Views.MainView { DataContext = mobileVm };
+            foreach (var root in new[] { (Grid)window.Content!, (Grid)mainView.Content! })
+            {
+                var confirmation = root.Children.OfType<Quell.Components.ConfirmActionModalComponent>().Single();
+                var userManagement = root.Children.OfType<Quell.Components.UserManagementModalComponent>().Single();
+                if (confirmation.ZIndex <= userManagement.ZIndex)
+                {
+                    throw new Exception("Action confirmation must appear above the database user management modal!");
+                }
+            }
+
             mainView.UpdateResponsiveViewport(390, 844);
             if (!mainView.IsCompactViewport || !mainView.Classes.Contains("compact-viewport"))
             {
