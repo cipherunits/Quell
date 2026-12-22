@@ -203,8 +203,9 @@ public partial class FooterViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void CloseOtherTabs(string keepTab)
+    private void CloseOtherTabs(string? keepTab)
     {
+        if (string.IsNullOrEmpty(keepTab) || !Tabs.Contains(keepTab)) return;
         var toRemove = Tabs.Where(t => t != keepTab).ToList();
         foreach (var t in toRemove)
         {

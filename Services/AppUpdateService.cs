@@ -159,19 +159,46 @@ public class AppUpdateService
     /// Resolves the actual semantic version from tag_name, title, body, or asset filenames.
     /// IsNewer is only true if the resolved version is strictly greater than CurrentVersion.
     /// </summary>
+    private static string GetJsonString(JsonElement root, string propertyName, string fallback = "")
+    {
+        if (root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty(propertyName, out var elem) &&
+            elem.ValueKind == JsonValueKind.String)
+        {
+            return elem.GetString() ?? fallback;
+        }
+        return fallback;
+    }
+
+    private static bool GetJsonBool(JsonElement root, string propertyName)
+    {
+        if (root.ValueKind == JsonValueKind.Object &&
+            root.TryGetProperty(propertyName, out var elem))
+        {
+            if (elem.ValueKind == JsonValueKind.True) return true;
+            if (elem.ValueKind == JsonValueKind.False) return false;
+        }
+        return false;
+    }
+
     public UpdateReleaseModel? ParseReleaseElement(JsonElement root)
     {
-        // Skip draft releases
-        if (root.TryGetProperty("draft", out var draftElem) && draftElem.GetBoolean())
+        if (root.ValueKind != JsonValueKind.Object)
         {
             return null;
         }
 
-        string tagName = root.TryGetProperty("tag_name", out var tagElem) ? tagElem.GetString() ?? "" : "";
-        string name = root.TryGetProperty("name", out var nameElem) ? nameElem.GetString() ?? tagName : tagName;
-        string body = root.TryGetProperty("body", out var bodyElem) ? bodyElem.GetString() ?? "" : "";
-        string htmlUrl = root.TryGetProperty("html_url", out var urlElem) ? urlElem.GetString() ?? "" : DefaultReleasesPageUrl;
-        string publishedAt = root.TryGetProperty("published_at", out var pubElem) ? pubElem.GetString() ?? "" : "";
+        // Skip draft releases
+        if (GetJsonBool(root, "draft"))
+        {
+            return null;
+        }
+
+        string tagName = GetJsonString(root, "tag_name");
+        string name = GetJsonString(root, "name", tagName);
+        string body = GetJsonString(root, "body");
+        string htmlUrl = GetJsonString(root, "html_url", DefaultReleasesPageUrl);
+        string publishedAt = GetJsonString(root, "published_at");
 
         Version? remoteVer = null;
         bool hasVersion = TryParseVersion(tagName, out remoteVer) || 
@@ -183,14 +210,11 @@ public class AppUpdateService
         {
             foreach (var asset in assetsElem.EnumerateArray())
             {
-                if (asset.TryGetProperty("name", out var assetNameElem))
+                string assetName = GetJsonString(asset, "name");
+                if (!string.IsNullOrEmpty(assetName) && TryParseVersionFromNameOrBody(assetName, out remoteVer))
                 {
-                    string assetName = assetNameElem.GetString() ?? "";
-                    if (TryParseVersionFromNameOrBody(assetName, out remoteVer))
-                    {
-                        hasVersion = true;
-                        break;
-                    }
+                    hasVersion = true;
+                    break;
                 }
             }
         }

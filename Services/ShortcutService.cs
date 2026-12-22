@@ -156,7 +156,15 @@ public class ShortcutService
             {
                 if (_shortcuts.Count == 0)
                 {
-                    _shortcuts.AddRange(DefaultDefinitions);
+                    _shortcuts.AddRange(DefaultDefinitions.Select(d => new ShortcutItem
+                    {
+                        Id = d.Id,
+                        Name = d.Name,
+                        Category = d.Category,
+                        Description = d.Description,
+                        DefaultGesture = d.DefaultGesture,
+                        CurrentGesture = d.DefaultGesture
+                    }));
                 }
             }
         }
@@ -180,15 +188,18 @@ public class ShortcutService
 
     public static bool MatchesGesture(string gestureStr, KeyEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(gestureStr)) return false;
+        if (e == null || string.IsNullOrWhiteSpace(gestureStr)) return false;
 
-        string[] parts = gestureStr.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0) return false;
+        string trimmedGesture = gestureStr.Trim();
+        bool endsWithPlusKey = trimmedGesture == "+" || trimmedGesture.EndsWith("++", StringComparison.Ordinal);
+
+        string[] parts = trimmedGesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0 && !endsWithPlusKey) return false;
 
         bool requireCtrl = false;
         bool requireShift = false;
         bool requireAlt = false;
-        string keyPart = string.Empty;
+        string keyPart = endsWithPlusKey ? "+" : string.Empty;
 
         for (int i = 0; i < parts.Length; i++)
         {
@@ -205,7 +216,7 @@ public class ShortcutService
             {
                 requireAlt = true;
             }
-            else
+            else if (!endsWithPlusKey)
             {
                 keyPart = p;
             }
@@ -278,6 +289,7 @@ public class ShortcutService
 
     public static string KeyEventArgsToGesture(KeyEventArgs e)
     {
+        if (e == null) return string.Empty;
         if (e.Key is Key.LeftCtrl or Key.RightCtrl or Key.LeftShift or Key.RightShift or Key.LeftAlt or Key.RightAlt)
         {
             return string.Empty;

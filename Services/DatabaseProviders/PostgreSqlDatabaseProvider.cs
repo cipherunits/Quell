@@ -23,13 +23,18 @@ public class PostgreSqlDatabaseProvider : IDatabaseProvider
 
     public string BuildConnectionString(DatabaseConnectionConfig config)
     {
+        if (config == null) return string.Empty;
         string host = string.IsNullOrWhiteSpace(config.Server) ? "localhost" : config.Server.Trim();
         int port = config.Port > 0 ? config.Port : 5432;
-        if (host.Contains(':'))
+        int colonIdx = host.IndexOf(':');
+        if (colonIdx > 0 && colonIdx == host.LastIndexOf(':'))
         {
             var parts = host.Split(':');
-            host = parts[0];
-            if (int.TryParse(parts[1], out int p)) port = p;
+            if (int.TryParse(parts[1].Trim(), out int p) && p > 0)
+            {
+                host = parts[0].Trim();
+                port = p;
+            }
         }
 
         var builder = new NpgsqlConnectionStringBuilder
@@ -54,7 +59,8 @@ public class PostgreSqlDatabaseProvider : IDatabaseProvider
                 string connStr = BuildConnectionString(config);
                 await using var conn = new NpgsqlConnection(connStr);
 
-                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Min(8, config.TimeoutSeconds)));
+                int timeoutSec = Math.Min(8, Math.Clamp(config.TimeoutSeconds, 3, 30));
+                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
                 await conn.OpenAsync(linkedCts.Token).ConfigureAwait(false);

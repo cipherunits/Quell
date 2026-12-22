@@ -163,16 +163,25 @@ public class DiagramSurfaceControl : Control
                 }
                 else
                 {
-                    double dy = end.Y - start.Y;
-                    double signY = Math.Sign(dy);
-                    if (signY == 0) signY = 1;
-                    double r = Math.Min(9.0, Math.Min(Math.Max(Math.Abs(dy) / 2.0, 4.0), Math.Abs(midX - start.X) / 2.0));
+                    if (Math.Abs(start.Y - end.Y) < 4.0)
+                    {
+                        ctx.LineTo(new Point(midX, start.Y));
+                        ctx.LineTo(new Point(midX, end.Y));
+                        ctx.LineTo(end);
+                    }
+                    else
+                    {
+                        double dy = end.Y - start.Y;
+                        double signY = Math.Sign(dy);
+                        if (signY == 0) signY = 1;
+                        double r = Math.Max(0.0, Math.Min(9.0, Math.Min(Math.Abs(dy) / 2.0, Math.Abs(midX - start.X) / 2.0)));
 
-                    ctx.LineTo(new Point(midX - r, start.Y));
-                    ctx.QuadraticBezierTo(new Point(midX, start.Y), new Point(midX, start.Y + signY * r));
-                    ctx.LineTo(new Point(midX, end.Y - signY * r));
-                    ctx.QuadraticBezierTo(new Point(midX, end.Y), new Point(midX - r, end.Y));
-                    ctx.LineTo(end);
+                        ctx.LineTo(new Point(midX - r, start.Y));
+                        ctx.QuadraticBezierTo(new Point(midX, start.Y), new Point(midX, start.Y + signY * r));
+                        ctx.LineTo(new Point(midX, end.Y - signY * r));
+                        ctx.QuadraticBezierTo(new Point(midX, end.Y), new Point(midX - r, end.Y));
+                        ctx.LineTo(end);
+                    }
                 }
             }
 

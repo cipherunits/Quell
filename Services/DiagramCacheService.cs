@@ -18,6 +18,7 @@ public class CachedDiagramData
     public DateTime CachedAt { get; set; } = DateTime.Now;
     public List<DiagramTableItem> Tables { get; set; } = new();
     public HashSet<string> KnownTableNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> KnownFullTableNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public int TableCount => Tables.Count;
 }
@@ -67,10 +68,11 @@ public class DiagramCacheService
     /// </summary>
     public void Store(string databaseKey, string databaseTitle, DatabaseType databaseType, IEnumerable<DiagramTableItem> tables)
     {
-        if (string.IsNullOrWhiteSpace(databaseKey)) return;
+        if (string.IsNullOrWhiteSpace(databaseKey) || tables == null) return;
 
-        var tableList = tables.Select(t => t.Clone()).ToList();
+        var tableList = tables.Where(t => t != null).Select(t => t.Clone()).ToList();
         var knownNames = new HashSet<string>(tableList.Select(t => t.TableName), StringComparer.OrdinalIgnoreCase);
+        var knownFullNames = new HashSet<string>(tableList.Select(NormalizeTableKey), StringComparer.OrdinalIgnoreCase);
 
         var data = new CachedDiagramData
         {
@@ -79,7 +81,8 @@ public class DiagramCacheService
             DatabaseType = databaseType,
             CachedAt = DateTime.Now,
             Tables = tableList,
-            KnownTableNames = knownNames
+            KnownTableNames = knownNames,
+            KnownFullTableNames = knownFullNames
         };
 
         _cache[databaseKey] = data;
@@ -90,14 +93,20 @@ public class DiagramCacheService
     /// </summary>
     public void UpdateTablePositions(string databaseKey, IEnumerable<DiagramTableItem> tables)
     {
-        if (string.IsNullOrWhiteSpace(databaseKey) || !_cache.TryGetValue(databaseKey, out var cachedData))
+        if (string.IsNullOrWhiteSpace(databaseKey) || tables == null || !_cache.TryGetValue(databaseKey, out var cachedData))
         {
             return;
         }
 
         foreach (var liveTable in tables)
         {
-            var match = cachedData.Tables.FirstOrDefault(t => t.TableName.Equals(liveTable.TableName, StringComparison.OrdinalIgnoreCase));
+            if (liveTable == null) continue;
+            var match = cachedData.Tables.FirstOrDefault(t =>
+                            !string.IsNullOrWhiteSpace(liveTable.FullName) &&
+                            t.FullName.Equals(liveTable.FullName, StringComparison.OrdinalIgnoreCase))
+                        ?? cachedData.Tables.FirstOrDefault(t =>
+                            t.TableName.Equals(liveTable.TableName, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(t.Schema, liveTable.Schema, StringComparison.OrdinalIgnoreCase));
             if (match != null)
             {
                 match.X = liveTable.X;
@@ -131,18 +140,40 @@ public class DiagramCacheService
     /// </summary>
     public bool IsStale(string databaseKey, IEnumerable<string> currentTableNames)
     {
-        if (!_cache.TryGetValue(databaseKey, out var cached))
+        if (string.IsNullOrWhiteSpace(databaseKey) || currentTableNames == null || !_cache.TryGetValue(databaseKey, out var cached))
         {
             return true;
         }
 
-        var currentList = currentTableNames.ToList();
-        if (currentList.Count != cached.TableCount)
+        var currentList = currentTableNames.Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        bool hasQualifiedNames = currentList.Any(n => n.Contains('.'));
+
+        if (hasQualifiedNames)
+        {
+            var currentFullSet = new HashSet<string>(currentList.Select(NormalizeTableName), StringComparer.OrdinalIgnoreCase);
+            if (currentFullSet.Count != cached.KnownFullTableNames.Count || currentFullSet.Count != cached.TableCount)
+            {
+                return true;
+            }
+
+            foreach (var name in currentFullSet)
+            {
+                if (!cached.KnownFullTableNames.Contains(name))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        var currentSet = new HashSet<string>(currentList, StringComparer.OrdinalIgnoreCase);
+        if (currentSet.Count != cached.KnownTableNames.Count)
         {
             return true;
         }
 
-        foreach (var name in currentList)
+        foreach (var name in currentSet)
         {
             if (!cached.KnownTableNames.Contains(name))
             {
@@ -151,5 +182,24 @@ public class DiagramCacheService
         }
 
         return false;
+    }
+
+    private static string NormalizeTableKey(DiagramTableItem t)
+    {
+        if (string.IsNullOrWhiteSpace(t.Schema) || t.Schema.Equals("main", StringComparison.OrdinalIgnoreCase))
+        {
+            return t.TableName.Trim();
+        }
+        return $"{t.Schema.Trim()}.{t.TableName.Trim()}";
+    }
+
+    private static string NormalizeTableName(string name)
+    {
+        string trimmed = name.Trim();
+        if (trimmed.StartsWith("main.", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmed[5..];
+        }
+        return trimmed;
     }
 }

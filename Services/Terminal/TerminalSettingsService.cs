@@ -51,6 +51,7 @@ public class TerminalSettingsService
 
     public async Task SaveSettingsAsync(TerminalSettingsModel settings)
     {
+        if (settings == null) return;
         _cachedSettings = settings;
 
         await _storage.SaveSettingAsync("Terminal_DefaultShell", settings.DefaultShellId);

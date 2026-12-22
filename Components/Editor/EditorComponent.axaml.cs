@@ -16,6 +16,7 @@ namespace Quell.Components;
 public partial class EditorComponent : UserControl
 {
     private EditorViewModel? _viewModel;
+    private bool _lastShowAll;
 
     public EditorComponent()
     {
@@ -33,6 +34,10 @@ public partial class EditorComponent : UserControl
         CodeEditor.TextArea.KeyDown += OnKeyDown;
         CodeEditor.TextArea.PointerPressed += (s, e) => HideCompletion();
         CodeEditor.PointerWheelChanged += OnPointerWheelChanged;
+        if (IntelliSenseOverlay != null)
+        {
+            IntelliSenseOverlay.SchemaLoaded += OnIntelliSenseSchemaLoaded;
+        }
 
         // 3. Selection Tracking: synchronizes mouse/keyboard text selections
         CodeEditor.TextArea.SelectionChanged += OnSelectionChanged;
@@ -315,12 +320,28 @@ public partial class EditorComponent : UserControl
         // 1. First priority: Handle Zoom shortcuts (Ctrl++, Ctrl+-, Ctrl+0)
         if (HandleZoomKeys(e)) return;
 
+        // 1b. Ctrl+Space manual IntelliSense trigger (handled in tunnel so TextArea & non-Latin layouts don't swallow it)
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) &&
+            (e.Key == Key.Space || e.PhysicalKey == PhysicalKey.Space))
+        {
+            if (CodeEditor?.Document != null)
+            {
+                int caretOffset = CodeEditor.CaretOffset;
+                string currentWord = GetWordBeforeOffset(caretOffset);
+                int startOffset = Math.Max(0, caretOffset - currentWord.Length);
+                string textBefore = CodeEditor.Document.GetText(0, startOffset);
+                ShowIntelliSense(currentWord, showAll: true, textBefore: textBefore);
+                e.Handled = true;
+                return;
+            }
+        }
+
         // 2. Second priority: If IntelliSense overlay is visible, intercept navigation and commit keys
         if (IntelliSenseOverlay?.IsVisible == true)
         {
             if (e.Key == Key.Escape)
             {
-                IntelliSenseOverlay.Hide();
+                HideCompletion();
                 e.Handled = true;
                 return;
             }
@@ -350,15 +371,21 @@ public partial class EditorComponent : UserControl
             {
                 Dispatcher.UIThread.Post(() =>
                 {
+                    if (CodeEditor?.Document == null || IntelliSenseOverlay == null) return;
                     int caretOffset = CodeEditor.CaretOffset;
                     string currentWord = GetWordBeforeOffset(caretOffset);
-                    if (currentWord.Length >= 1)
+                    int startOffset = Math.Max(0, caretOffset - currentWord.Length);
+                    string textBefore = CodeEditor.Document.GetText(0, startOffset);
+                    bool hasTables = IntelliSenseOverlay.GetCurrentActiveTables().Count > 0 ||
+                                     Services.DatabaseProviders.DatabaseSessionService.Instance.IsConnected;
+                    if (currentWord.Length >= 1 ||
+                        SqlIntelliSenseContext.ShouldKeepOpenOnEmptyWord(textBefore, CodeEditor.Document.Text, caretOffset, hasTables))
                     {
-                        ShowIntelliSense(currentWord, showAll: false);
+                        ShowIntelliSense(currentWord, showAll: false, textBefore: textBefore);
                     }
                     else
                     {
-                        IntelliSenseOverlay.Hide();
+                        HideCompletion();
                     }
                 }, DispatcherPriority.Input);
                 return;
@@ -410,7 +437,7 @@ public partial class EditorComponent : UserControl
 
             char enteredChar = e.Text[0];
 
-            // Trigger or update completion when typing alphanumeric or underscore
+            // Trigger or update completion when typing alphanumeric, underscore, dot, or context delimiters
             if (char.IsLetterOrDigit(enteredChar) || enteredChar == '_')
             {
                 int caretOffset = CodeEditor.CaretOffset;
@@ -424,13 +451,39 @@ public partial class EditorComponent : UserControl
                 }
                 else
                 {
-                    IntelliSenseOverlay?.Hide();
+                    HideCompletion();
+                }
+            }
+            else if (enteredChar is '.' or ' ' or '[' or '"' or '`' or ',' or '(')
+            {
+                int caretOffset = CodeEditor.CaretOffset;
+                string textBefore = CodeEditor.Document.GetText(0, caretOffset);
+                string fullText = CodeEditor.Document.Text;
+
+                if (enteredChar == ' ')
+                {
+                    string? completedTable = SqlIntelliSenseContext.ExtractJustCompletedTableName(textBefore);
+                    if (!string.IsNullOrWhiteSpace(completedTable))
+                    {
+                        IntelliSenseOverlay?.PreloadTableSchema(completedTable);
+                    }
+                }
+
+                bool hasTables = (IntelliSenseOverlay?.GetCurrentActiveTables().Count ?? 0) > 0 ||
+                                 Services.DatabaseProviders.DatabaseSessionService.Instance.IsConnected;
+                if (SqlIntelliSenseContext.ShouldAutoTriggerOnDelimiter(enteredChar, textBefore, fullText, caretOffset, hasTables))
+                {
+                    ShowIntelliSense(string.Empty, showAll: false, textBefore: textBefore);
+                }
+                else
+                {
+                    HideCompletion();
                 }
             }
             else
             {
-                // Typing spaces, newlines, semicolons, or punctuation closes the suggestion box
-                IntelliSenseOverlay?.Hide();
+                // Typing newlines, semicolons, or other punctuation closes the suggestion box
+                HideCompletion();
             }
         }
         catch (Exception ex)
@@ -470,18 +523,6 @@ public partial class EditorComponent : UserControl
                     return;
                 }
             }
-
-            // 3. Ctrl+Space to trigger IntelliSense manually
-            if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                int caretOffset = CodeEditor.CaretOffset;
-                string currentWord = GetWordBeforeOffset(caretOffset);
-                int startOffset = Math.Max(0, caretOffset - currentWord.Length);
-                string textBefore = CodeEditor.Document.GetText(0, startOffset);
-                ShowIntelliSense(currentWord, showAll: true, textBefore: textBefore);
-                e.Handled = true;
-                return;
-            }
         }
         catch
         {
@@ -489,18 +530,48 @@ public partial class EditorComponent : UserControl
         }
     }
 
+    private void OnIntelliSenseSchemaLoaded(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (CodeEditor?.Document == null || IntelliSenseOverlay == null) return;
+            bool editorHasFocus = CodeEditor.TextArea.IsFocused || CodeEditor.IsKeyboardFocusWithin;
+            if (!editorHasFocus && !IntelliSenseOverlay.IsVisible) return;
+
+            int caretOffset = CodeEditor.CaretOffset;
+            string currentWord = GetWordBeforeOffset(caretOffset);
+            int startOffset = Math.Max(0, caretOffset - currentWord.Length);
+            string textBefore = CodeEditor.Document.GetText(0, startOffset);
+            bool hasTables = IntelliSenseOverlay.GetCurrentActiveTables().Count > 0 ||
+                             Services.DatabaseProviders.DatabaseSessionService.Instance.IsConnected;
+
+            if (currentWord.Length >= 1 ||
+                _lastShowAll ||
+                IntelliSenseOverlay.IsVisible ||
+                SqlIntelliSenseContext.ShouldKeepOpenOnEmptyWord(textBefore, CodeEditor.Document.Text, caretOffset, hasTables))
+            {
+                ShowIntelliSense(currentWord, showAll: _lastShowAll, textBefore: textBefore);
+            }
+        }
+        catch
+        {
+        }
+    }
+
     public void ShowIntelliSense(string currentWord, bool showAll = false, string? textBefore = null)
     {
         if (IntelliSenseOverlay == null || CodeEditor?.Document == null) return;
 
+        _lastShowAll = showAll;
+        int caretOffset = CodeEditor.CaretOffset;
         if (textBefore == null)
         {
-            int caretOffset = CodeEditor.CaretOffset;
             int startOffset = Math.Max(0, caretOffset - currentWord.Length);
             textBefore = CodeEditor.Document.GetText(0, startOffset);
         }
 
-        bool hasMatches = IntelliSenseOverlay.UpdateFilter(currentWord, showAll, textBefore);
+        string fullText = CodeEditor.Document.Text;
+        bool hasMatches = IntelliSenseOverlay.UpdateFilter(currentWord, showAll, textBefore, fullText, caretOffset);
         if (hasMatches)
         {
             PositionIntelliSense();
@@ -556,15 +627,41 @@ public partial class EditorComponent : UserControl
             string currentWord = GetWordBeforeOffset(caretOffset);
             int startOffset = Math.Max(0, caretOffset - currentWord.Length);
 
-            // Keywords get a clean trailing space for smooth typing flow (e.g. "SELECT ")
-            string textToInsert = selectedItem.IsSnippet
-                ? selectedItem.InsertionText
-                : (selectedItem.InsertionText + " ");
+            // Keywords/columns/tables close matching quotes and get a trailing space when not followed by delimiter
+            char? prevChar = startOffset > 0
+                ? CodeEditor.Document.GetCharAt(startOffset - 1)
+                : null;
+            char? nextChar = caretOffset < CodeEditor.Document.TextLength
+                ? CodeEditor.Document.GetCharAt(caretOffset)
+                : null;
+            string textToInsert = SqlIntelliSenseContext.ComputeCommitInsertionText(selectedItem, nextChar, prevChar);
 
             CodeEditor.Document.Replace(startOffset, currentWord.Length, textToInsert);
             CodeEditor.CaretOffset = startOffset + textToInsert.Length;
+            _lastShowAll = false;
 
             CodeEditor.TextArea.Focus();
+
+            // Warm column schema immediately when user selects a database table
+            if (selectedItem.IsTable && !string.Equals(selectedItem.Category, "Alias", StringComparison.OrdinalIgnoreCase))
+            {
+                IntelliSenseOverlay?.PreloadTableSchema(selectedItem.InsertionText);
+            }
+
+            // Chain-trigger tables/columns right after committing clauses like FROM, JOIN, WHERE, SELECT * FROM
+            if ((selectedItem.IsKeyword || selectedItem.IsSnippet) && textToInsert.EndsWith(' '))
+            {
+                int newCaret = CodeEditor.CaretOffset;
+                string newTextBefore = CodeEditor.Document.GetText(0, newCaret);
+                string newFullText = CodeEditor.Document.Text;
+                bool hasTables = (IntelliSenseOverlay?.GetCurrentActiveTables().Count ?? 0) > 0 ||
+                                 Services.DatabaseProviders.DatabaseSessionService.Instance.IsConnected;
+
+                if (SqlIntelliSenseContext.ShouldAutoTriggerOnDelimiter(' ', newTextBefore, newFullText, newCaret, hasTables))
+                {
+                    Dispatcher.UIThread.Post(() => ShowIntelliSense(string.Empty, showAll: false, textBefore: newTextBefore));
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -584,6 +681,7 @@ public partial class EditorComponent : UserControl
 
     public void HideCompletion()
     {
+        _lastShowAll = false;
         IntelliSenseOverlay?.Hide();
     }
 

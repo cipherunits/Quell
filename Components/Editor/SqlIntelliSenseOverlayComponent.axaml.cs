@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Quell.Services;
 using Quell.Services.DatabaseProviders;
 
@@ -12,47 +15,23 @@ namespace Quell.Components;
 
 public partial class SqlIntelliSenseOverlayComponent : UserControl
 {
+    private const int MaxVisibleItems = 60;
     private readonly List<SqlCompletionData> _currentMatches = new();
+    private readonly HashSet<string> _inFlightSchemaLoads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _inFlightSessionWarms = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _schemaLoadLock = new();
     private string _activeFilterWord = string.Empty;
 
     public event EventHandler<SqlCompletionData>? ItemCommitted;
     public event EventHandler? Dismissed;
+    public event EventHandler? SchemaLoaded;
 
     public int ItemCount => _currentMatches.Count;
     public SqlCompletionData? SelectedItem => ItemsListBox.SelectedItem as SqlCompletionData;
     public string ActiveFilterWord => _activeFilterWord;
 
-    private static readonly HashSet<string> HighPriorityKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "JOIN", "INNER JOIN", "LEFT JOIN", 
-        "CREATE", "TABLE", "GROUP BY", "ORDER BY", "HAVING", "LIMIT", "OFFSET", "UNION", "VALUES",
-        "ALTER", "DROP", "EXEC", "WITH", "SET", "AND", "OR", "NOT", "IN", "AS", "BY", "ON"
-    };
-
-    private static readonly HashSet<string> TableContextKeywords = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "FROM", "JOIN", "INTO", "UPDATE", "TABLE", "TRUNCATE", "REFERENCES", "DESCRIBE", "DESC"
-    };
-
     public static bool IsTableContext(string? textBeforeWord)
-    {
-        if (string.IsNullOrWhiteSpace(textBeforeWord)) return false;
-
-        var trimmed = textBeforeWord.TrimEnd();
-        int end = trimmed.Length;
-        int start = end;
-        while (start > 0 && (char.IsLetterOrDigit(trimmed[start - 1]) || trimmed[start - 1] == '_'))
-        {
-            start--;
-        }
-
-        if (start < end)
-        {
-            string lastKeyword = trimmed.Substring(start, end - start);
-            return TableContextKeywords.Contains(lastKeyword);
-        }
-        return false;
-    }
+        => SqlIntelliSenseContext.IsTableContext(textBeforeWord);
 
     public SqlIntelliSenseOverlayComponent()
     {
@@ -63,147 +42,113 @@ public partial class SqlIntelliSenseOverlayComponent : UserControl
         ItemsListBox.PointerPressed += OnListBoxPointerPressed;
     }
 
-    private static double GetKeywordPriority(string kw, string query)
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        double score = 100.0;
-        if (kw.Equals("SELECT", StringComparison.OrdinalIgnoreCase)) score += 1000.0;
-        else if (kw.Equals("FROM", StringComparison.OrdinalIgnoreCase)) score += 900.0;
-        else if (kw.Equals("WHERE", StringComparison.OrdinalIgnoreCase)) score += 800.0;
-        else if (kw.Equals("INSERT", StringComparison.OrdinalIgnoreCase) || kw.Equals("INSERT INTO", StringComparison.OrdinalIgnoreCase)) score += 750.0;
-        else if (kw.Equals("UPDATE", StringComparison.OrdinalIgnoreCase)) score += 700.0;
-        else if (kw.Equals("DELETE", StringComparison.OrdinalIgnoreCase) || kw.Equals("DELETE FROM", StringComparison.OrdinalIgnoreCase)) score += 650.0;
-        else if (HighPriorityKeywords.Contains(kw)) score += 500.0;
-
-        if (kw.StartsWith(query, StringComparison.OrdinalIgnoreCase)) score += 300.0;
-        return score;
+        base.OnAttachedToVisualTree(e);
+        DatabaseSessionService.Instance.TablesCached += OnExternalMetadataLoaded;
+        DatabaseMetadataService.Instance.IntelliSenseColumnsLoaded += OnExternalMetadataLoaded;
     }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        DatabaseSessionService.Instance.TablesCached -= OnExternalMetadataLoaded;
+        DatabaseMetadataService.Instance.IntelliSenseColumnsLoaded -= OnExternalMetadataLoaded;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnExternalMetadataLoaded(string sessionKey)
+    {
+        if (string.IsNullOrEmpty(sessionKey)) return;
+        string? activeKey = DatabaseSessionService.Instance.ActiveSession?.Key;
+        if (!string.IsNullOrEmpty(activeKey) && !activeKey.Equals(sessionKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() => SchemaLoaded?.Invoke(this, EventArgs.Empty));
+    }
+
+    private static double GetKeywordPriority(string kw, string query)
+        => SqlIntelliSenseContext.GetKeywordPriority(kw, query);
 
     private static double GetSnippetPriority(string snipKeyword, string query)
-    {
-        double score = 150.0;
-        if (snipKeyword.StartsWith("SELECT", StringComparison.OrdinalIgnoreCase)) score += 950.0;
-        else if (snipKeyword.StartsWith("INSERT", StringComparison.OrdinalIgnoreCase)) score += 700.0;
-        else if (snipKeyword.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase)) score += 680.0;
+        => SqlIntelliSenseContext.GetSnippetPriority(snipKeyword, query);
 
-        if (snipKeyword.StartsWith(query, StringComparison.OrdinalIgnoreCase)) score += 250.0;
-        return score;
+    public IReadOnlyList<TableMetadata> GetCurrentActiveTables()
+    {
+        var sessionService = DatabaseSessionService.Instance;
+        if (!sessionService.IsConnected) return Array.Empty<TableMetadata>();
+
+        string? activeSessionKey = sessionService.ActiveSession?.Key;
+        var sessionTables = sessionService.GetActiveCachedTables();
+        if (sessionTables.Count > 0) return sessionTables;
+
+        var metaTables = DatabaseMetadataService.Instance.TryGetCachedTables(activeSessionKey);
+        if (metaTables.Count > 0) return metaTables;
+
+        return SqlKeywordsService.Instance.ActiveTables;
     }
 
-    public bool UpdateFilter(string currentWord, bool showAll = false, string? textBefore = null)
+    public void PreloadTableSchema(string? tableName)
+    {
+        if (string.IsNullOrWhiteSpace(tableName)) return;
+        var sessionService = DatabaseSessionService.Instance;
+        if (!sessionService.IsConnected) return;
+
+        string? activeSessionKey = sessionService.ActiveSession?.Key;
+        if (DatabaseMetadataService.Instance.TryGetCachedIntelliSenseSchema(tableName, activeSessionKey) != null)
+        {
+            return;
+        }
+
+        TriggerBackgroundSchemaLoad(new List<string> { tableName }, activeSessionKey);
+    }
+
+    public bool UpdateFilter(string currentWord, bool showAll = false, string? textBefore = null, string? fullText = null, int caretOffset = -1)
     {
         try
         {
             var keywordsService = SqlKeywordsService.Instance;
-            var activeTables = keywordsService.ActiveTables.Count > 0
-                ? keywordsService.ActiveTables
-                : DatabaseSessionService.Instance.GetActiveCachedTables().ToList();
+            var sessionService = DatabaseSessionService.Instance;
+            string? activeSessionKey = sessionService.ActiveSession?.Key;
+            var activeTables = GetCurrentActiveTables();
+            var activeRoutines = sessionService.IsConnected
+                ? sessionService.GetActiveCachedRoutines()
+                : Array.Empty<TableMetadata>();
+            string activeDbName = !string.IsNullOrWhiteSpace(keywordsService.ActiveDatabaseName)
+                ? keywordsService.ActiveDatabaseName
+                : (sessionService.ActiveConfig?.Database ?? string.Empty);
 
-            bool inTableContext = IsTableContext(textBefore);
+            if (sessionService.IsConnected && !string.IsNullOrEmpty(activeSessionKey))
+            {
+                if (activeTables.Count == 0 || !DatabaseMetadataService.Instance.HasPreloadedIntelliSenseColumns(activeSessionKey))
+                {
+                    TriggerBackgroundSessionWarm(activeSessionKey);
+                }
+            }
 
-            // 1. Find matching tables from active database
-            var matchingTables = showAll
-                ? activeTables
-                : activeTables.Where(t =>
-                    string.IsNullOrEmpty(currentWord) ||
-                    t.TableName.StartsWith(currentWord, StringComparison.OrdinalIgnoreCase) ||
-                    t.FullName.StartsWith(currentWord, StringComparison.OrdinalIgnoreCase) ||
-                    (currentWord.Length >= 2 && (t.TableName.IndexOf(currentWord, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                 t.FullName.IndexOf(currentWord, StringComparison.OrdinalIgnoreCase) >= 0)))
-                    .ToList();
+            var suggestionResult = SqlIntelliSenseContext.BuildSuggestions(
+                currentWord: currentWord,
+                showAll: showAll,
+                textBefore: textBefore,
+                fullText: fullText,
+                caretOffset: caretOffset,
+                activeTables: activeTables,
+                activeDatabaseName: activeDbName,
+                keywords: keywordsService.Keywords,
+                snippets: keywordsService.Snippets,
+                cachedSchemaLookup: tblName => DatabaseMetadataService.Instance.TryGetCachedIntelliSenseSchema(tblName, activeSessionKey),
+                isConnected: sessionService.IsConnected,
+                allowDemoFallback: !sessionService.IsConnected,
+                activeRoutines: activeRoutines);
 
-            // 2. Find matching keywords (Prefix match first, then substring match for length >= 2)
-            var matchingKeywords = showAll
-                ? keywordsService.Keywords
-                : keywordsService.Keywords
-                    .Where(k => k.StartsWith(currentWord, StringComparison.OrdinalIgnoreCase) ||
-                                (currentWord.Length >= 2 && k.IndexOf(currentWord, StringComparison.OrdinalIgnoreCase) >= 0))
-                    .OrderByDescending(k => GetKeywordPriority(k, currentWord))
-                    .ThenBy(k => k.Length)
-                    .ThenBy(k => k)
-                    .ToList();
-
-            // 3. Find matching snippets
-            var matchingSnippets = showAll
-                ? keywordsService.Snippets
-                : keywordsService.Snippets
-                    .Where(s => s.Keyword.StartsWith(currentWord, StringComparison.OrdinalIgnoreCase) ||
-                                (currentWord.Length >= 2 && (s.Keyword.IndexOf(currentWord, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                             s.Description.IndexOf(currentWord, StringComparison.OrdinalIgnoreCase) >= 0)))
-                    .OrderByDescending(s => GetSnippetPriority(s.Keyword, currentWord))
-                    .ThenBy(s => s.Keyword.Length)
-                    .ToList();
+            if (sessionService.IsConnected && suggestionResult.MissingTablesToLoad.Count > 0)
+            {
+                TriggerBackgroundSchemaLoad(suggestionResult.MissingTablesToLoad, activeSessionKey);
+            }
 
             _currentMatches.Clear();
-
-            // Add active database tables
-            foreach (var table in matchingTables)
-            {
-                double priority = inTableContext ? 3000.0 : 1200.0;
-                if (table.TableName.StartsWith(currentWord, StringComparison.OrdinalIgnoreCase))
-                {
-                    priority += 400.0;
-                }
-
-                string dbInfo = !string.IsNullOrEmpty(keywordsService.ActiveDatabaseName)
-                    ? $" [DB: {keywordsService.ActiveDatabaseName}]"
-                    : "";
-
-                _currentMatches.Add(new SqlCompletionData(
-                    text: table.TableName,
-                    description: $"{table.DisplayType}: {table.FullName}{dbInfo}\nActive Database Table",
-                    priority: priority,
-                    isSnippet: false,
-                    insertionText: table.TableName,
-                    category: table.DisplayType,
-                    isTable: true
-                ));
-
-                // If non-standard schema (not dbo/main), also offer full qualified name
-                if (!string.IsNullOrEmpty(table.SchemaName) &&
-                    !table.SchemaName.Equals("dbo", StringComparison.OrdinalIgnoreCase) &&
-                    !table.SchemaName.Equals("main", StringComparison.OrdinalIgnoreCase) &&
-                    (string.IsNullOrEmpty(currentWord) || table.FullName.StartsWith(currentWord, StringComparison.OrdinalIgnoreCase)))
-                {
-                    _currentMatches.Add(new SqlCompletionData(
-                        text: table.FullName,
-                        description: $"{table.DisplayType}: {table.FullName}{dbInfo}\nActive Database Table (Qualified)",
-                        priority: priority - 10.0,
-                        isSnippet: false,
-                        insertionText: table.FullName,
-                        category: table.DisplayType,
-                        isTable: true
-                    ));
-                }
-            }
-
-            // Add keywords
-            foreach (var kw in matchingKeywords)
-            {
-                double priority = GetKeywordPriority(kw, currentWord);
-                if (inTableContext)
-                {
-                    priority = Math.Min(priority, 500.0);
-                }
-                _currentMatches.Add(new SqlCompletionData(kw, description: $"SQL Keyword: {kw}", priority: priority, isSnippet: false));
-            }
-
-            // Add snippets
-            foreach (var snip in matchingSnippets)
-            {
-                double priority = GetSnippetPriority(snip.Keyword, currentWord);
-                if (inTableContext)
-                {
-                    priority = Math.Min(priority, 400.0);
-                }
-                _currentMatches.Add(new SqlCompletionData(
-                    text: snip.Keyword,
-                    description: $"{snip.Keyword} — {snip.Description}\nTemplate: {snip.Snippet}",
-                    priority: priority,
-                    isSnippet: true,
-                    insertionText: snip.Snippet,
-                    category: "Snippet"
-                ));
-            }
+            _currentMatches.AddRange(suggestionResult.Items);
 
             if (_currentMatches.Count == 0)
             {
@@ -211,12 +156,9 @@ public partial class SqlIntelliSenseOverlayComponent : UserControl
                 return false;
             }
 
-            // Sort combined list by priority descending
-            _currentMatches.Sort((a, b) => b.Priority.CompareTo(a.Priority));
-
-            _activeFilterWord = currentWord;
+            _activeFilterWord = currentWord ?? string.Empty;
             ItemsListBox.ItemsSource = null;
-            ItemsListBox.ItemsSource = _currentMatches.Take(60).ToList();
+            ItemsListBox.ItemsSource = _currentMatches.Take(MaxVisibleItems).ToList();
             ItemsListBox.SelectedIndex = 0;
 
             IsVisible = true;
@@ -228,6 +170,89 @@ public partial class SqlIntelliSenseOverlayComponent : UserControl
             Hide();
             return false;
         }
+    }
+
+    private void TriggerBackgroundSessionWarm(string sessionKey)
+    {
+        lock (_schemaLoadLock)
+        {
+            if (!_inFlightSessionWarms.Add(sessionKey))
+            {
+                return;
+            }
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await DatabaseMetadataService.Instance
+                    .WarmSessionForIntelliSenseAsync(sessionKey)
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+            finally
+            {
+                lock (_schemaLoadLock)
+                {
+                    _inFlightSessionWarms.Remove(sessionKey);
+                }
+            }
+        });
+    }
+
+    private void TriggerBackgroundSchemaLoad(List<string> missingTables, string? sessionKey)
+    {
+        var toLoad = new List<string>();
+        lock (_schemaLoadLock)
+        {
+            foreach (var tbl in missingTables)
+            {
+                string key = $"{sessionKey ?? string.Empty}|{tbl}";
+                if (_inFlightSchemaLoads.Add(key))
+                {
+                    toLoad.Add(tbl);
+                }
+            }
+        }
+
+        if (toLoad.Count == 0) return;
+
+        _ = Task.Run(async () =>
+        {
+            bool anyLoaded = false;
+            foreach (var tbl in toLoad)
+            {
+                string key = $"{sessionKey ?? string.Empty}|{tbl}";
+                try
+                {
+                    var detail = await DatabaseMetadataService.Instance
+                        .GetTableSchemaAsync(tbl, sessionKey)
+                        .ConfigureAwait(false);
+                    if (detail != null && detail.Columns.Count > 0)
+                    {
+                        anyLoaded = true;
+                    }
+                }
+                catch
+                {
+                }
+                finally
+                {
+                    lock (_schemaLoadLock)
+                    {
+                        _inFlightSchemaLoads.Remove(key);
+                    }
+                }
+            }
+
+            if (anyLoaded)
+            {
+                Dispatcher.UIThread.Post(() => SchemaLoaded?.Invoke(this, EventArgs.Empty));
+            }
+        });
     }
 
     public void PositionAt(Point canvasPoint, double lineHeight, Size canvasSize)
@@ -266,8 +291,9 @@ public partial class SqlIntelliSenseOverlayComponent : UserControl
 
     public void SelectNext()
     {
-        if (_currentMatches.Count == 0) return;
-        int nextIndex = Math.Min(_currentMatches.Count - 1, ItemsListBox.SelectedIndex + 1);
+        int visibleCount = Math.Min(MaxVisibleItems, _currentMatches.Count);
+        if (visibleCount == 0) return;
+        int nextIndex = Math.Min(visibleCount - 1, ItemsListBox.SelectedIndex + 1);
         ItemsListBox.SelectedIndex = nextIndex;
         if (ItemsListBox.SelectedItem != null)
         {
@@ -329,6 +355,12 @@ public partial class SqlIntelliSenseOverlayComponent : UserControl
 
     private void OnListBoxPointerPressed(object? sender, PointerPressedEventArgs e)
     {
+        // Ignore clicks on the scrollbar so users can scroll long table/column lists
+        if (e.Source is Visual v && v.FindAncestorOfType<ScrollBar>(includeSelf: true) != null)
+        {
+            return;
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             if (SelectedItem != null)

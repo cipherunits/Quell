@@ -382,6 +382,8 @@ public partial class UserManagementModalViewModel : ViewModelBase
         _suppressRebuild = false;
     }
 
+    private int _connectionLoadVersion;
+
     partial void OnSelectedConnectionChanged(ConnectionSessionOption? value)
     {
         if (_suppressRebuild) return;
@@ -389,32 +391,50 @@ public partial class UserManagementModalViewModel : ViewModelBase
         {
             _ = LoadConnectionContextAsync(value.Key);
         }
+        else
+        {
+            _connectionLoadVersion++;
+            AllPrincipals.Clear();
+            FilteredPrincipals.Clear();
+            TargetDatabases.Clear();
+            AllTablePrivileges.Clear();
+            FilteredTablePrivileges.Clear();
+            EngineRoleOptions.Clear();
+            StartNewUser();
+        }
     }
 
     private async Task LoadConnectionContextAsync(string sessionKey)
     {
+        int requestVersion = ++_connectionLoadVersion;
         IsLoading = true;
         StatusMessage = null;
         IsStatusOk = null;
 
         try
         {
-            var conn = AvailableConnections.FirstOrDefault(c => c.Key == sessionKey);
+            var conn = AvailableConnections.FirstOrDefault(c => c.Key.Equals(sessionKey, StringComparison.OrdinalIgnoreCase));
             if (conn == null) return;
 
             _suppressRebuild = true;
-            TargetSchema = conn.DatabaseType switch
+            try
             {
-                DatabaseType.PostgreSQL => "public",
-                DatabaseType.MSSQL => "dbo",
-                _ => string.Empty
-            };
-            if (!SupportsRoleAccountKind)
-            {
-                AccountKind = DatabaseAccountKind.UserWithLogin;
+                TargetSchema = conn.DatabaseType switch
+                {
+                    DatabaseType.PostgreSQL => "public",
+                    DatabaseType.MSSQL => "dbo",
+                    _ => string.Empty
+                };
+                if (!SupportsRoleAccountKind)
+                {
+                    AccountKind = DatabaseAccountKind.UserWithLogin;
+                }
+                RebuildEngineRoleOptions(conn.DatabaseType);
             }
-            RebuildEngineRoleOptions(conn.DatabaseType);
-            _suppressRebuild = false;
+            finally
+            {
+                _suppressRebuild = false;
+            }
 
             if (!DatabaseUserService.SupportsUserManagement(conn.DatabaseType))
             {
@@ -433,6 +453,13 @@ public partial class UserManagementModalViewModel : ViewModelBase
             var tablesTask = Task.Run(() => DatabaseSessionService.Instance.GetTablesAsync(sessionKey));
 
             await Task.WhenAll(principalsTask, dbsTask, tablesTask);
+
+            if (requestVersion != _connectionLoadVersion ||
+                SelectedConnection == null ||
+                !SelectedConnection.Key.Equals(sessionKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
 
             AllPrincipals.Clear();
             foreach (var p in await principalsTask)
@@ -472,12 +499,18 @@ public partial class UserManagementModalViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            StatusMessage = $"Failed to load users/databases: {ex.Message}";
-            IsStatusOk = false;
+            if (requestVersion == _connectionLoadVersion)
+            {
+                StatusMessage = $"Failed to load users/databases: {ex.Message}";
+                IsStatusOk = false;
+            }
         }
         finally
         {
-            IsLoading = false;
+            if (requestVersion == _connectionLoadVersion)
+            {
+                IsLoading = false;
+            }
         }
     }
 
@@ -591,6 +624,7 @@ public partial class UserManagementModalViewModel : ViewModelBase
     private async Task LoadPrincipalForEditAsync(DatabasePrincipalInfo principal)
     {
         if (SelectedConnection == null) return;
+        string connKey = SelectedConnection.Key;
 
         IsLoading = true;
         StatusMessage = null;
@@ -601,45 +635,69 @@ public partial class UserManagementModalViewModel : ViewModelBase
                 DatabaseUserService.Instance.GetPrincipalPermissionsAsync(
                     principal.Name,
                     principal.Host,
-                    SelectedConnection.Key));
+                    connKey));
 
-            _suppressRebuild = true;
-            IsEditMode = true;
-            Username = principal.Name;
-            Host = string.IsNullOrWhiteSpace(principal.Host) ? "%" : principal.Host;
-            Password = string.Empty;
-            ConfirmPassword = string.Empty;
-            AccountKind = principal.PrincipalType.Equals("Role", StringComparison.OrdinalIgnoreCase)
-                ? DatabaseAccountKind.RoleOnly
-                : DatabaseAccountKind.UserWithLogin;
-
-            ScopeMode = PermissionScopeMode.EntireDatabase;
-            SelectedPreset = snapshot.InferredPreset;
-
-            AllowSelect = snapshot.GrantedPrivileges.Contains("SELECT");
-            AllowInsert = snapshot.GrantedPrivileges.Contains("INSERT");
-            AllowUpdate = snapshot.GrantedPrivileges.Contains("UPDATE");
-            AllowDelete = snapshot.GrantedPrivileges.Contains("DELETE");
-            AllowExecute = snapshot.GrantedPrivileges.Contains("EXECUTE");
-            AllowCreate = snapshot.GrantedPrivileges.Contains("CREATE");
-            AllowAlter = snapshot.GrantedPrivileges.Contains("ALTER");
-            AllowDrop = snapshot.GrantedPrivileges.Contains("DROP");
-            AllowIndex = snapshot.GrantedPrivileges.Contains("INDEX");
-            AllowReferences = snapshot.GrantedPrivileges.Contains("REFERENCES");
-
-            foreach (var roleOpt in EngineRoleOptions)
+            if (!ReferenceEquals(SelectedPrincipal, principal) ||
+                SelectedConnection == null ||
+                !SelectedConnection.Key.Equals(connKey, StringComparison.OrdinalIgnoreCase))
             {
-                roleOpt.IsSelected = snapshot.AssignedRoles.Contains(roleOpt.Name, StringComparer.OrdinalIgnoreCase);
+                return;
             }
 
-            ExistingGrantsSummary = snapshot.RawGrantLines.Count > 0
-                ? string.Join(Environment.NewLine, snapshot.RawGrantLines)
-                : "No explicit grants detected in current database.";
-            HasExistingGrantsSummary = true;
-            _suppressRebuild = false;
+            _suppressRebuild = true;
+            try
+            {
+                IsEditMode = true;
+                Username = principal.Name;
+                Host = string.IsNullOrWhiteSpace(principal.Host) ? "%" : principal.Host;
+                Password = string.Empty;
+                ConfirmPassword = string.Empty;
+                WithGrantOption = false;
+                AccountKind = principal.PrincipalType.Equals("Role", StringComparison.OrdinalIgnoreCase) && SupportsRoleAccountKind
+                    ? DatabaseAccountKind.RoleOnly
+                    : DatabaseAccountKind.UserWithLogin;
+
+                foreach (var dbOpt in TargetDatabases)
+                {
+                    dbOpt.IsSelected = dbOpt.IsCurrent;
+                }
+
+                ScopeMode = PermissionScopeMode.EntireDatabase;
+                SelectedPreset = snapshot.InferredPreset;
+
+                AllowSelect = snapshot.GrantedPrivileges.Contains("SELECT");
+                AllowInsert = snapshot.GrantedPrivileges.Contains("INSERT");
+                AllowUpdate = snapshot.GrantedPrivileges.Contains("UPDATE");
+                AllowDelete = snapshot.GrantedPrivileges.Contains("DELETE");
+                AllowExecute = snapshot.GrantedPrivileges.Contains("EXECUTE");
+                AllowCreate = snapshot.GrantedPrivileges.Contains("CREATE");
+                AllowAlter = snapshot.GrantedPrivileges.Contains("ALTER");
+                AllowDrop = snapshot.GrantedPrivileges.Contains("DROP");
+                AllowIndex = snapshot.GrantedPrivileges.Contains("INDEX");
+                AllowReferences = snapshot.GrantedPrivileges.Contains("REFERENCES");
+
+                foreach (var roleOpt in EngineRoleOptions)
+                {
+                    roleOpt.IsSelected = snapshot.AssignedRoles.Contains(roleOpt.Name, StringComparer.OrdinalIgnoreCase);
+                }
+
+                ExistingGrantsSummary = snapshot.RawGrantLines.Count > 0
+                    ? string.Join(Environment.NewLine, snapshot.RawGrantLines)
+                    : "No explicit grants detected in current database.";
+                HasExistingGrantsSummary = true;
+            }
+            finally
+            {
+                _suppressRebuild = false;
+            }
 
             MobilePane = "Editor";
             RebuildSqlPreview();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Failed to load permissions for '{principal.DisplayName}': {ex.Message}";
+            IsStatusOk = false;
         }
         finally
         {
@@ -662,6 +720,11 @@ public partial class UserManagementModalViewModel : ViewModelBase
     private void ApplyPresetFlags(DatabaseAccessPreset preset)
     {
         SelectedPreset = preset;
+
+        if (preset == DatabaseAccessPreset.Custom)
+        {
+            return;
+        }
 
         foreach (var r in EngineRoleOptions) r.IsSelected = false;
 
@@ -692,9 +755,6 @@ public partial class UserManagementModalViewModel : ViewModelBase
                 AllowCreate = AllowAlter = AllowDrop = AllowIndex = AllowReferences = true;
                 SelectEngineRoles("db_owner", "CREATEDB", "CREATEROLE");
                 break;
-
-            case DatabaseAccessPreset.Custom:
-                break;
         }
     }
 
@@ -712,7 +772,10 @@ public partial class UserManagementModalViewModel : ViewModelBase
     [RelayCommand]
     public void SelectAccountKind(string kind)
     {
-        AccountKind = string.Equals(kind, "RoleOnly", StringComparison.OrdinalIgnoreCase)
+        if (IsEditMode) return;
+
+        bool wantsRole = string.Equals(kind, "RoleOnly", StringComparison.OrdinalIgnoreCase);
+        AccountKind = wantsRole && SupportsRoleAccountKind
             ? DatabaseAccountKind.RoleOnly
             : DatabaseAccountKind.UserWithLogin;
         RebuildSqlPreview();
@@ -730,6 +793,8 @@ public partial class UserManagementModalViewModel : ViewModelBase
     [RelayCommand]
     public void SetHostPreset(string hostValue)
     {
+        if (IsEditMode) return;
+
         if (!string.IsNullOrWhiteSpace(hostValue))
         {
             Host = hostValue.Trim();
@@ -903,6 +968,9 @@ public partial class UserManagementModalViewModel : ViewModelBase
             return;
         }
 
+        string connKey = SelectedConnection.Key;
+        bool wasCreateMode = !IsEditMode;
+
         IsExecuting = true;
         StatusMessage = null;
         IsStatusOk = null;
@@ -913,15 +981,36 @@ public partial class UserManagementModalViewModel : ViewModelBase
             GeneratedSqlPreview = sql;
 
             var result = await Task.Run(() =>
-                DatabaseUserService.Instance.ExecuteUserScriptAsync(sql, SelectedConnection.Key));
+                DatabaseUserService.Instance.ExecuteUserScriptAsync(sql, connKey));
 
             StatusMessage = result.Message;
             IsStatusOk = result.Success;
 
             if (result.Success)
             {
-                await LoadPrincipalsOnlyAsync(SelectedConnection.Key);
+                if (wasCreateMode)
+                {
+                    _suppressRebuild = true;
+                    try
+                    {
+                        IsEditMode = true;
+                        Password = string.Empty;
+                        ConfirmPassword = string.Empty;
+                    }
+                    finally
+                    {
+                        _suppressRebuild = false;
+                    }
+                    RebuildSqlPreview();
+                }
+
+                await LoadPrincipalsOnlyAsync(connKey);
             }
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Operation failed: {ex.Message}";
+            IsStatusOk = false;
         }
         finally
         {
@@ -946,6 +1035,7 @@ public partial class UserManagementModalViewModel : ViewModelBase
         var target = principal ?? SelectedPrincipal;
         if (target == null || SelectedConnection == null || !IsSupportedEngine) return;
 
+        string connKey = SelectedConnection.Key;
         string sql = DatabaseUserService.Instance.BuildDropUserSql(
             ActiveDatabaseType,
             target.Name,
@@ -957,18 +1047,24 @@ public partial class UserManagementModalViewModel : ViewModelBase
 
         async void ExecuteDrop()
         {
+            if (IsExecuting) return;
             IsExecuting = true;
             try
             {
                 var res = await Task.Run(() =>
-                    DatabaseUserService.Instance.ExecuteUserScriptAsync(sql, SelectedConnection.Key));
+                    DatabaseUserService.Instance.ExecuteUserScriptAsync(sql, connKey));
                 StatusMessage = res.Success ? $"Removed '{target.DisplayName}'." : res.Message;
                 IsStatusOk = res.Success;
                 if (res.Success)
                 {
-                    await LoadPrincipalsOnlyAsync(SelectedConnection.Key);
+                    await LoadPrincipalsOnlyAsync(connKey);
                     StartNewUser();
                 }
+            }
+            catch (Exception ex)
+            {
+                StatusMessage = $"Failed to delete '{target.DisplayName}': {ex.Message}";
+                IsStatusOk = false;
             }
             finally
             {

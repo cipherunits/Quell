@@ -14,6 +14,13 @@ public class DatabaseCliService
     public CliLaunchInfo ResolveCli(DatabaseConnectionConfig config, TerminalSettingsModel? settings = null)
     {
         var info = new CliLaunchInfo();
+        if (config == null)
+        {
+            info.IsAvailable = false;
+            info.MissingToolName = "Database CLI";
+            info.Instructions = "No database connection configuration provided.";
+            return info;
+        }
 
         switch (config.DatabaseType)
         {
@@ -86,7 +93,8 @@ public class DatabaseCliService
                 ? (string.IsNullOrEmpty(config.Password) ? config.Username : $"{config.Username}:{config.Password}") + "@"
                 : string.Empty;
 
-            env["DATABASE_URL"] = $"{scheme}://{userPart}{config.Server}:{config.Port}/{dbName}";
+            var host = !string.IsNullOrWhiteSpace(config.Server) ? config.Server : "localhost";
+            env["DATABASE_URL"] = $"{scheme}://{userPart}{host}:{config.Port}/{dbName}";
         }
     }
 
@@ -190,7 +198,8 @@ public class DatabaseCliService
             "-d", targetDb
         });
 
-        if (string.Equals(config.AuthType, "Windows", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(config.AuthType, "Windows", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(config.AuthType, "Windows Authentication", StringComparison.OrdinalIgnoreCase))
         {
             info.Arguments.Add("-E");
         }

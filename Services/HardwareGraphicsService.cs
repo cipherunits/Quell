@@ -45,11 +45,6 @@ public class HardwareGraphicsService
             {
                 DetectWindowsGpu();
             }
-            else if (OperatingSystem.IsAndroid())
-            {
-                IsGpuDetected = true;
-                GpuAdapterName = "Android OpenGL ES / Vulkan GPU";
-            }
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
             {
                 IsGpuDetected = true;

@@ -606,7 +606,6 @@ public class DatabaseStorageService
         {
             Console.WriteLine($"[DatabaseStorageService] Initialization error: {ex.Message}");
             reportProgress?.Invoke(100, "Ready (with fallback mode).");
-            _initialized = true;
         }
         finally
         {
@@ -962,35 +961,70 @@ public class DatabaseStorageService
             cmd.CommandText = sql;
 
             await using var reader = await cmd.ExecuteReaderAsync();
+            int totalRecordsAffected = reader.RecordsAffected > 0 ? reader.RecordsAffected : 0;
+
+            while (reader.FieldCount == 0 && await reader.NextResultAsync())
+            {
+                if (reader.RecordsAffected > 0)
+                {
+                    totalRecordsAffected += reader.RecordsAffected;
+                }
+            }
+
             var columns = new List<string>();
+            var usedNames = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < reader.FieldCount; i++)
             {
-                columns.Add(reader.GetName(i));
+                string rawName = reader.GetName(i);
+                if (string.IsNullOrWhiteSpace(rawName)) rawName = $"Column{i + 1}";
+
+                if (usedNames.TryGetValue(rawName, out int count))
+                {
+                    count++;
+                    usedNames[rawName] = count;
+                    columns.Add($"{rawName}_{count}");
+                }
+                else
+                {
+                    usedNames[rawName] = 1;
+                    columns.Add(rawName);
+                }
             }
 
             var rows = new List<QueryResultRow>();
             int rowIndex = 1;
 
-            while (await reader.ReadAsync())
+            if (reader.FieldCount > 0)
             {
-                var row = new QueryResultRow { RowIndex = rowIndex++ };
-                for (int i = 0; i < reader.FieldCount; i++)
+                while (await reader.ReadAsync())
                 {
-                    string colName = reader.GetName(i);
-                    object val = reader.GetValue(i);
-                    string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
-                    row[colName] = strVal;
+                    var row = new QueryResultRow { RowIndex = rowIndex++ };
+                    for (int i = 0; i < columns.Count; i++)
+                    {
+                        string colName = columns[i];
+                        object val = reader.GetValue(i);
+                        string strVal = val switch
+                        {
+                            null or DBNull => "NULL",
+                            byte[] bytes => $"0x{Convert.ToHexString(bytes)}",
+                            _ => val.ToString() ?? string.Empty
+                        };
+                        row[colName] = strVal;
+                    }
+                    rows.Add(row);
                 }
-                rows.Add(row);
             }
 
             sw.Stop();
+            int reportedRowCount = columns.Count > 0 ? rows.Count : totalRecordsAffected;
             return new QueryExecutionResult
             {
                 Success = true,
-                Message = $"Query executed successfully ({rows.Count} rows).",
+                Message = columns.Count > 0
+                    ? $"Query executed successfully ({rows.Count} rows)."
+                    : $"Command executed successfully ({reportedRowCount} rows affected).",
                 ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
-                RowCount = rows.Count,
+                RowCount = reportedRowCount,
                 ColumnNames = columns,
                 Rows = rows
             };
@@ -1216,11 +1250,14 @@ public class DatabaseStorageService
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync().ConfigureAwait(false);
 
-            if (!string.IsNullOrWhiteSpace(record.FolderName))
+            string normalizedFolder = record.FolderName?.Trim() ?? string.Empty;
+            record.FolderName = normalizedFolder;
+
+            if (!string.IsNullOrEmpty(normalizedFolder))
             {
                 await connection.ExecuteAsync(
                     "INSERT OR IGNORE INTO SavedQueryFolders (Name, IsExpanded, CreatedAt) VALUES (@name, 1, datetime('now'));",
-                    new { name = record.FolderName.Trim() }).ConfigureAwait(false);
+                    new { name = normalizedFolder }).ConfigureAwait(false);
             }
 
             if (record.Id > 0)
@@ -1234,7 +1271,7 @@ public class DatabaseStorageService
                     record.Id,
                     record.Title,
                     record.QueryText,
-                    FolderName = record.FolderName ?? string.Empty,
+                    FolderName = normalizedFolder,
                     IsPinned = record.IsPinned ? 1 : 0
                 }).ConfigureAwait(false);
                 return record.Id;
@@ -1249,7 +1286,7 @@ public class DatabaseStorageService
                 {
                     record.Title,
                     record.QueryText,
-                    FolderName = record.FolderName ?? string.Empty,
+                    FolderName = normalizedFolder,
                     IsPinned = record.IsPinned ? 1 : 0
                 }).ConfigureAwait(false);
                 record.Id = id;
@@ -1356,17 +1393,21 @@ public class DatabaseStorageService
                 WHERE Server = @server AND Port = @port AND DatabaseName = @databaseName AND DatabaseType = @databaseType 
                 LIMIT 1;";
 
+            string safeServer = server ?? "localhost";
+            string safeDatabase = databaseName ?? "master";
+            string safeAuthType = authType ?? "SQL Server Authentication";
+
             int existingId = await connection.ExecuteScalarAsync<int>(findSql, new
             {
-                server = server ?? "localhost",
+                server = safeServer,
                 port,
-                databaseName = databaseName ?? "master",
+                databaseName = safeDatabase,
                 databaseType = dbTypeStr
             });
 
             if (existingId > 0)
             {
-                await UpdateConnectionAsync(existingId, server ?? string.Empty, port, databaseName ?? string.Empty, authType ?? string.Empty, username ?? string.Empty, databaseType, password ?? string.Empty);
+                await UpdateConnectionAsync(existingId, safeServer, port, safeDatabase, safeAuthType, username ?? string.Empty, databaseType, password ?? string.Empty);
                 lock (_connsLock)
                 {
                     _cachedRecentConnections = null;
@@ -1519,7 +1560,7 @@ public class DatabaseStorageService
                        COALESCE(FolderName, '') AS FolderName
                 FROM Connections 
                 WHERE Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%'
-                ORDER BY Id DESC 
+                ORDER BY LastConnectedAt DESC, Id DESC 
                 LIMIT 20;";
 
             var result = (await connection.QueryAsync<ConnectionRecord>(sql)).ToList();
@@ -1663,10 +1704,13 @@ public class DatabaseStorageService
             await connection.OpenAsync();
 
             const string sql = "SELECT Value FROM AppSettings WHERE Key = @key LIMIT 1;";
-            var result = await connection.ExecuteScalarAsync<string>(sql, new { key });
-            string val = result ?? defaultValue;
-            _settingsCache[key] = val;
-            return val;
+            var result = await connection.ExecuteScalarAsync<string?>(sql, new { key });
+            if (result != null)
+            {
+                _settingsCache[key] = result;
+                return result;
+            }
+            return defaultValue;
         }
         catch (Exception ex)
         {
@@ -1677,7 +1721,9 @@ public class DatabaseStorageService
 
     public async Task SaveSettingAsync(string key, string value)
     {
-        _settingsCache[key] = value;
+        if (string.IsNullOrEmpty(key)) return;
+        string safeValue = value ?? string.Empty;
+
         try
         {
             await InitializeAsync();
@@ -1689,7 +1735,8 @@ public class DatabaseStorageService
                 VALUES (@key, @value, datetime('now'))
                 ON CONFLICT(Key) DO UPDATE SET Value = @value, UpdatedAt = datetime('now');";
 
-            await connection.ExecuteAsync(sql, new { key, value });
+            await connection.ExecuteAsync(sql, new { key, value = safeValue });
+            _settingsCache[key] = safeValue;
         }
         catch (Exception ex)
         {
@@ -1699,10 +1746,7 @@ public class DatabaseStorageService
 
     public async Task SaveSettingsBatchAsync(IDictionary<string, string> settings)
     {
-        foreach (var kvp in settings)
-        {
-            _settingsCache[kvp.Key] = kvp.Value;
-        }
+        if (settings == null || settings.Count == 0) return;
 
         try
         {
@@ -1718,9 +1762,18 @@ public class DatabaseStorageService
 
             foreach (var kvp in settings)
             {
-                await connection.ExecuteAsync(sql, new { key = kvp.Key, value = kvp.Value }, transaction: tx);
+                if (string.IsNullOrEmpty(kvp.Key)) continue;
+                await connection.ExecuteAsync(sql, new { key = kvp.Key, value = kvp.Value ?? string.Empty }, transaction: tx);
             }
             await tx.CommitAsync();
+
+            foreach (var kvp in settings)
+            {
+                if (!string.IsNullOrEmpty(kvp.Key))
+                {
+                    _settingsCache[kvp.Key] = kvp.Value ?? string.Empty;
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -1898,7 +1951,7 @@ public class DatabaseStorageService
             }
 
             string lineNumsStr = await GetSettingAsync("EditorShowLineNumbers", "true");
-            record.EditorShowLineNumbers = lineNumsStr != "false" && lineNumsStr != "0";
+            record.EditorShowLineNumbers = ParseBoolSetting(lineNumsStr, defaultValue: true);
         }
         catch (Exception ex)
         {
@@ -1980,24 +2033,24 @@ public class DatabaseStorageService
             record.SelectionColor = await GetSettingAsync("TableSelectionColor", "Default");
 
             string gridLinesStr = await GetSettingAsync("TableShowGridLines", "true");
-            record.ShowGridLines = gridLinesStr != "false" && gridLinesStr != "0";
+            record.ShowGridLines = ParseBoolSetting(gridLinesStr, defaultValue: true);
 
             string altRowsStr = await GetSettingAsync("TableShowAlternatingRowColors", "true");
-            record.ShowAlternatingRowColors = altRowsStr != "false" && altRowsStr != "0";
+            record.ShowAlternatingRowColors = ParseBoolSetting(altRowsStr, defaultValue: true);
 
             record.UiModel = await GetSettingAsync("TableUiModel", "ExcelClassic");
 
             string formulaStr = await GetSettingAsync("TableShowFormulaBar", "true");
-            record.ShowFormulaBar = formulaStr != "false" && formulaStr != "0";
+            record.ShowFormulaBar = ParseBoolSetting(formulaStr, defaultValue: true);
 
             string colLettersStr = await GetSettingAsync("TableShowExcelColumnLetters", "true");
-            record.ShowExcelColumnLetters = colLettersStr != "false" && colLettersStr != "0";
+            record.ShowExcelColumnLetters = ParseBoolSetting(colLettersStr, defaultValue: true);
 
             string colTypesStr = await GetSettingAsync("TableShowColumnDataTypes", "false");
-            record.ShowColumnDataTypes = colTypesStr == "true" || colTypesStr == "1";
+            record.ShowColumnDataTypes = ParseBoolSetting(colTypesStr, defaultValue: false);
 
             string statusStatsStr = await GetSettingAsync("TableShowExcelStatusStats", "true");
-            record.ShowExcelStatusStats = statusStatsStr != "false" && statusStatsStr != "0";
+            record.ShowExcelStatusStats = ParseBoolSetting(statusStatsStr, defaultValue: true);
 
             record.StripingMode = await GetSettingAsync("TableStripingMode", "Rows");
             record.GridLinesMode = await GetSettingAsync("TableGridLinesMode", "All");
@@ -2007,6 +2060,15 @@ public class DatabaseStorageService
             Console.WriteLine($"[DatabaseStorageService] GetTableCustomizationAsync error: {ex.Message}");
         }
         return record;
+    }
+
+    private static bool ParseBoolSetting(string? value, bool defaultValue)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return defaultValue;
+        string trimmed = value.Trim();
+        if (trimmed.Equals("true", StringComparison.OrdinalIgnoreCase) || trimmed == "1") return true;
+        if (trimmed.Equals("false", StringComparison.OrdinalIgnoreCase) || trimmed == "0") return false;
+        return defaultValue;
     }
 
     public async Task SaveTableCustomizationAsync(TableCustomizationRecord record)

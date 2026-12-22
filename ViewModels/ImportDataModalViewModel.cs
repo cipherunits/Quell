@@ -65,6 +65,7 @@ public partial class ImportColumnMappingItem : ObservableObject
     private string _samplePreviewValue = "(no source connected)";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StatusBadge))]
     private string _matchQuality = "Unmapped"; // "Exact Match", "Smart Match", "1:1 Position", "Manual", "Constant", "Unmapped"
 
     public ObservableCollection<string> AvailableExcelColumns { get; } = new();
@@ -162,11 +163,11 @@ public partial class ImportColumnMappingItem : ObservableObject
         {
             MatchQuality = "Constant";
         }
-        else if (value == SkipOption)
+        else if (string.IsNullOrWhiteSpace(value) || value == SkipOption)
         {
             MatchQuality = "Unmapped";
         }
-        else if (MatchQuality is "Unmapped" or "Constant")
+        else
         {
             MatchQuality = "Manual";
         }
@@ -388,8 +389,27 @@ public partial class ImportDataModalViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(ImportButtonText))]
     private string _selectedImportMode = "Append (New Records)";
 
-    public bool IsOverwriteMode => SelectedImportMode.StartsWith("Overwrite", StringComparison.OrdinalIgnoreCase);
-    public bool IsTruncateMode => SelectedImportMode.StartsWith("Truncate", StringComparison.OrdinalIgnoreCase);
+    private bool _isLoadingSpreadsheet;
+    private bool _suppressSelectedTableLoad;
+
+    partial void OnSelectedSheetChanged(string value)
+    {
+        if (_isLoadingSpreadsheet || !HasFileLoaded || string.IsNullOrWhiteSpace(FilePath) || string.IsNullOrWhiteSpace(value))
+            return;
+
+        _ = LoadSpreadsheetFileAsync(FilePath, targetSheet: value);
+    }
+
+    partial void OnFirstRowIsHeaderChanged(bool value)
+    {
+        if (_isLoadingSpreadsheet || !HasFileLoaded || string.IsNullOrWhiteSpace(FilePath))
+            return;
+
+        _ = LoadSpreadsheetFileAsync(FilePath, targetSheet: string.IsNullOrWhiteSpace(SelectedSheet) ? null : SelectedSheet);
+    }
+
+    public bool IsOverwriteMode => SelectedImportMode?.StartsWith("Overwrite", StringComparison.OrdinalIgnoreCase) == true;
+    public bool IsTruncateMode => SelectedImportMode?.StartsWith("Truncate", StringComparison.OrdinalIgnoreCase) == true;
 
     public string ImportButtonText => IsOverwriteMode 
         ? "Overwrite / Update Table" 
@@ -429,10 +449,20 @@ public partial class ImportDataModalViewModel : ViewModelBase
         {
             SelectedTable = AvailableTables[0];
         }
+        else
+        {
+            SelectedTable = null;
+            ColumnMappings.Clear();
+            FilteredColumnMappings.Clear();
+            AvailableKeyColumns.Clear();
+            SelectedKeyColumn = string.Empty;
+            UpdateMappingCounts();
+        }
     }
 
     partial void OnSelectedTableChanged(string? value)
     {
+        if (_suppressSelectedTableLoad) return;
         if (!string.IsNullOrWhiteSpace(value))
         {
             _ = LoadTargetTableSchemaAsync(value);
@@ -579,11 +609,24 @@ public partial class ImportDataModalViewModel : ViewModelBase
     public async Task LoadTargetTableSchemaAsync(string tableName)
     {
         if (LoadTableColumnsCallback == null) return;
-        SelectedTable = tableName;
+        _suppressSelectedTableLoad = true;
+        try
+        {
+            SelectedTable = tableName;
+        }
+        finally
+        {
+            _suppressSelectedTableLoad = false;
+        }
 
         try
         {
             var cols = await LoadTableColumnsCallback(tableName);
+            if (!string.Equals(SelectedTable, tableName, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             ColumnMappings.Clear();
             AvailableKeyColumns.Clear();
             string? defaultKey = null;
@@ -729,19 +772,25 @@ public partial class ImportDataModalViewModel : ViewModelBase
         }
     }
 
-    public async Task LoadSpreadsheetFileAsync(string path)
+    public async Task LoadSpreadsheetFileAsync(string path, string? targetSheet = null)
     {
-        if (!File.Exists(path)) return;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            ClearLoadedSpreadsheetState();
+            return;
+        }
 
+        _isLoadingSpreadsheet = true;
         try
         {
+            FilePath = path;
             FileName = Path.GetFileName(path);
             var fi = new FileInfo(path);
             FileSizeText = fi.Length < 1024 * 1024
                 ? $"{fi.Length / 1024.0:F1} KB"
                 : $"{fi.Length / (1024.0 * 1024.0):F2} MB";
 
-            var data = await Task.Run(() => ExcelDataService.ReadSpreadsheet(path, targetSheet: null, firstRowIsHeader: FirstRowIsHeader));
+            var data = await Task.Run(() => ExcelDataService.ReadSpreadsheet(path, targetSheet: targetSheet, firstRowIsHeader: FirstRowIsHeader));
 
             AvailableSheets.Clear();
             foreach (var s in data.SheetNames)
@@ -778,14 +827,35 @@ public partial class ImportDataModalViewModel : ViewModelBase
                 });
             }
 
+            // Disambiguate duplicate headers so RawPreviewRows never drops duplicate columns
+            var previewColKeys = new List<string>(data.Headers.Count);
+            var headerCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int c = 0; c < data.Headers.Count; c++)
+            {
+                string rawHeader = string.IsNullOrWhiteSpace(data.Headers[c])
+                    ? $"Column {ExcelDataService.IndexToColumnLetter(c)}"
+                    : data.Headers[c];
+                if (headerCounts.TryGetValue(rawHeader, out int seen))
+                {
+                    seen++;
+                    headerCounts[rawHeader] = seen;
+                    previewColKeys.Add($"{rawHeader} ({seen})");
+                }
+                else
+                {
+                    headerCounts[rawHeader] = 1;
+                    previewColKeys.Add(rawHeader);
+                }
+            }
+
             // Generate raw preview (first 10 rows)
             RawPreviewRows.Clear();
             for (int r = 0; r < Math.Min(10, data.Rows.Count); r++)
             {
                 var dict = new Dictionary<string, string>();
-                for (int c = 0; c < data.Headers.Count; c++)
+                for (int c = 0; c < previewColKeys.Count; c++)
                 {
-                    string colKey = data.Headers[c];
+                    string colKey = previewColKeys[c];
                     string val = c < data.Rows[r].Count ? data.Rows[r][c] : string.Empty;
                     dict[colKey] = val;
                 }
@@ -809,11 +879,28 @@ public partial class ImportDataModalViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            HasFileLoaded = false;
+            ClearLoadedSpreadsheetState();
             StatusMessage = $"Failed to read spreadsheet: {ex.Message}";
             HasStatusMessage = true;
             IsSuccess = false;
         }
+        finally
+        {
+            _isLoadingSpreadsheet = false;
+        }
+    }
+
+    private void ClearLoadedSpreadsheetState()
+    {
+        HasFileLoaded = false;
+        AvailableSheets.Clear();
+        SelectedSheet = string.Empty;
+        ExcelHeaders.Clear();
+        AllRawRows.Clear();
+        ExcelColumnItems.Clear();
+        RawPreviewRows.Clear();
+        MappedPreviewRows.Clear();
+        TotalExcelRowsCount = 0;
     }
 
     [RelayCommand]
@@ -992,11 +1079,46 @@ public partial class ImportDataModalViewModel : ViewModelBase
     }
 
     public int ExtractExcelColumnIndex(string option)
+        => ExtractExcelColumnIndexStatic(option);
+
+    internal static int ExtractExcelColumnIndexStatic(string option)
     {
         if (string.IsNullOrWhiteSpace(option)) return -1;
         string letter = option.Contains(':') ? option.Split(':')[0].Trim() : option.Trim();
-        if (string.IsNullOrEmpty(letter) || !char.IsLetter(letter[0])) return -1;
-        return ExcelDataService.ParseColumnIndexFromRef(letter);
+        if (letter.Length is < 1 or > 3) return -1;
+
+        foreach (char c in letter)
+        {
+            if (c is not ((>= 'A' and <= 'Z') or (>= 'a' and <= 'z')))
+            {
+                return -1;
+            }
+        }
+
+        int idx = ExcelDataService.ParseColumnIndexFromRef(letter);
+        return idx <= 16383 ? idx : -1;
+    }
+
+    internal static string SanitizeTemplateFileName(string? rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName)) return "table";
+
+        string sanitized = rawName
+            .Replace("..", "_")
+            .Replace(".", "_")
+            .Replace("[", string.Empty)
+            .Replace("]", string.Empty)
+            .Replace("\"", string.Empty)
+            .Replace("\\", "_")
+            .Replace("/", "_");
+
+        foreach (char invalid in Path.GetInvalidFileNameChars())
+        {
+            sanitized = sanitized.Replace(invalid, '_');
+        }
+
+        sanitized = Regex.Replace(sanitized, @"_+", "_").Trim('_', '.', ' ');
+        return string.IsNullOrWhiteSpace(sanitized) ? "table" : sanitized;
     }
 
     [RelayCommand]
@@ -1024,7 +1146,7 @@ public partial class ImportDataModalViewModel : ViewModelBase
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if (string.IsNullOrEmpty(desktop)) desktop = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 
-            string cleanName = SelectedTable.Replace(".", "_").Replace("[", "").Replace("]", "").Replace("\"", "");
+            string cleanName = SanitizeTemplateFileName(SelectedTable);
             string templatePath = Path.Combine(desktop, $"{cleanName}_import_template.xlsx");
 
             // ONLY export the included / selected columns!

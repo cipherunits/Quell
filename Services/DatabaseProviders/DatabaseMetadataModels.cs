@@ -90,25 +90,25 @@ public sealed class TableSchemaDetail
         ApproximateRowCount = approximateRowCount;
         ExtractedAtUtc = DateTime.UtcNow;
 
-        Columns = columns;
-        PrimaryKeyColumns = primaryKeyColumns;
-        ForeignKeys = foreignKeys;
+        Columns = columns ?? Array.Empty<ColumnMetadata>();
+        PrimaryKeyColumns = primaryKeyColumns ?? Array.Empty<string>();
+        ForeignKeys = foreignKeys ?? Array.Empty<ForeignKeyRelation>();
         Indexes = indexes ?? Array.Empty<IndexMetadata>();
 
-        _pkSet = new HashSet<string>(primaryKeyColumns, StringComparer.OrdinalIgnoreCase);
+        _pkSet = new HashSet<string>(PrimaryKeyColumns.Where(p => !string.IsNullOrWhiteSpace(p)), StringComparer.OrdinalIgnoreCase);
         _fkLookup = new Dictionary<string, ForeignKeyRelation>(StringComparer.OrdinalIgnoreCase);
-        foreach (var fk in foreignKeys)
+        foreach (var fk in ForeignKeys)
         {
-            if (!string.IsNullOrWhiteSpace(fk.ColumnName) && !_fkLookup.ContainsKey(fk.ColumnName))
+            if (fk != null && !string.IsNullOrWhiteSpace(fk.ColumnName) && !_fkLookup.ContainsKey(fk.ColumnName))
             {
                 _fkLookup[fk.ColumnName] = fk;
             }
         }
 
         _columnLookup = new Dictionary<string, ColumnMetadata>(StringComparer.OrdinalIgnoreCase);
-        foreach (var col in columns)
+        foreach (var col in Columns)
         {
-            if (!string.IsNullOrWhiteSpace(col.Name) && !_columnLookup.ContainsKey(col.Name))
+            if (col != null && !string.IsNullOrWhiteSpace(col.Name) && !_columnLookup.ContainsKey(col.Name))
             {
                 _columnLookup[col.Name] = col;
             }

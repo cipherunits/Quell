@@ -49,10 +49,23 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Restore Dependencies
-        run: dotnet restore Quell.csproj
+        run: |
+          dotnet restore Quell.csproj
+          dotnet restore tests/Quell.Tests/Quell.Tests.csproj
 
       - name: Build Project
         run: dotnet build Quell.csproj --configuration Release --no-restore
+
+      - name: Run Automated Test Suite (xUnit)
+        run: dotnet test tests/Quell.Tests/Quell.Tests.csproj --configuration Release --no-restore --verbosity normal --logger "trx;LogFileName=test-results.trx" --results-directory ./TestResults
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
 
       - name: Execute Verification Suite (--verify)
         run: dotnet run --configuration Release --no-build -- --verify

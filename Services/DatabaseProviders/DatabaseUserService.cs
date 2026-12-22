@@ -35,7 +35,7 @@ public sealed class DatabaseUserService
             return string.Join(".", parts.Select(p => QuoteIdentifier(p, dbType)));
         }
 
-        string clean = identifier.Trim().Trim('[', ']', '"', '`');
+        string clean = StripMatchingOuterQuotes(identifier.Trim());
         return dbType switch
         {
             DatabaseType.MSSQL => $"[{clean.Replace("]", "]]")}]",
@@ -45,8 +45,43 @@ public sealed class DatabaseUserService
         };
     }
 
+    /// <summary>
+    /// Quotes a single-part SQL identifier (username, login, role, database, or schema)
+    /// without splitting on dots and without stripping unmatched trailing quote characters.
+    /// </summary>
+    public static string QuoteSingleIdentifier(string identifier, DatabaseType dbType)
+    {
+        if (string.IsNullOrWhiteSpace(identifier)) return identifier;
+
+        string clean = StripMatchingOuterQuotes(identifier.Trim());
+        return dbType switch
+        {
+            DatabaseType.MSSQL => $"[{clean.Replace("]", "]]")}]",
+            DatabaseType.MySQL => $"`{clean.Replace("`", "``")}`",
+            DatabaseType.PostgreSQL or DatabaseType.SQLite => $"\"{clean.Replace("\"", "\"\"")}\"",
+            _ => clean
+        };
+    }
+
+    private static string StripMatchingOuterQuotes(string value)
+    {
+        if (value.Length >= 2)
+        {
+            if ((value[0] == '[' && value[^1] == ']') ||
+                (value[0] == '"' && value[^1] == '"') ||
+                (value[0] == '`' && value[^1] == '`'))
+            {
+                return value[1..^1];
+            }
+        }
+        return value;
+    }
+
     public static string EscapeLiteral(string value) =>
         (value ?? string.Empty).Replace("'", "''");
+
+    public static string EscapeMySqlLiteral(string value) =>
+        (value ?? string.Empty).Replace("\\", "\\\\").Replace("'", "''");
 
     public async Task<List<DatabasePrincipalInfo>> GetPrincipalsAsync(
         string? sessionKey = null,
@@ -116,16 +151,26 @@ public sealed class DatabaseUserService
             };
         }
 
-        var session = DatabaseSessionService.Instance.OpenSessions
-            .FirstOrDefault(s => string.IsNullOrEmpty(sessionKey) || s.Key.Equals(sessionKey, StringComparison.OrdinalIgnoreCase))
-            ?? DatabaseSessionService.Instance.ActiveSession;
+        OpenDatabaseSession? session;
+        if (!string.IsNullOrEmpty(sessionKey))
+        {
+            session = DatabaseSessionService.Instance.OpenSessions
+                .FirstOrDefault(s => s.Key.Equals(sessionKey, StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            session = DatabaseSessionService.Instance.ActiveSession
+                ?? DatabaseSessionService.Instance.OpenSessions.FirstOrDefault();
+        }
 
         if (session == null)
         {
             return new UserOperationResult
             {
                 Success = false,
-                Message = "No open database session found.",
+                Message = !string.IsNullOrEmpty(sessionKey)
+                    ? "The selected database session is no longer open."
+                    : "No open database session found.",
                 ExecutedSql = sql
             };
         }
@@ -134,6 +179,16 @@ public sealed class DatabaseUserService
         {
             // Split on batch separator GO for MSSQL if present, otherwise execute cleanly
             var batches = SplitSqlBatches(sql, session.Config.DatabaseType);
+            if (batches.Count == 0)
+            {
+                return new UserOperationResult
+                {
+                    Success = false,
+                    Message = "No executable SQL statements found in script.",
+                    ExecutedSql = sql
+                };
+            }
+
             foreach (var batch in batches)
             {
                 var res = await DatabaseSessionService.Instance
@@ -213,7 +268,8 @@ public sealed class DatabaseUserService
         {
             case DatabaseType.MSSQL:
             {
-                string qUser = QuoteIdentifier(principalName, DatabaseType.MSSQL);
+                string trimmedName = principalName.Trim();
+                string qUser = QuoteSingleIdentifier(trimmedName, DatabaseType.MSSQL);
                 var dbs = (targetDatabases ?? Array.Empty<string>())
                     .Where(d => !string.IsNullOrWhiteSpace(d))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -226,36 +282,40 @@ public sealed class DatabaseUserService
 
                 foreach (var db in dbs)
                 {
-                    sb.AppendLine($"USE {QuoteIdentifier(db, DatabaseType.MSSQL)};");
+                    sb.AppendLine($"USE {QuoteSingleIdentifier(db, DatabaseType.MSSQL)};");
                     sb.AppendLine(isRole
                         ? $"DROP ROLE IF EXISTS {qUser};"
                         : $"DROP USER IF EXISTS {qUser};");
+                    sb.AppendLine("GO");
                 }
 
                 if (dropServerLogin && !isRole)
                 {
                     sb.AppendLine("USE [master];");
-                    sb.AppendLine($"IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'{EscapeLiteral(principalName)}')");
+                    sb.AppendLine($"IF EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'{EscapeLiteral(trimmedName)}')");
                     sb.AppendLine($"    DROP LOGIN {qUser};");
+                    sb.AppendLine("GO");
                 }
 
                 if (!string.IsNullOrWhiteSpace(activeDatabase))
                 {
-                    sb.AppendLine($"USE {QuoteIdentifier(activeDatabase, DatabaseType.MSSQL)};");
+                    sb.AppendLine($"USE {QuoteSingleIdentifier(activeDatabase, DatabaseType.MSSQL)};");
                 }
                 break;
             }
             case DatabaseType.PostgreSQL:
             {
-                string qRole = QuoteIdentifier(principalName, DatabaseType.PostgreSQL);
+                string qRole = QuoteSingleIdentifier(principalName, DatabaseType.PostgreSQL);
                 sb.AppendLine($"REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {qRole};");
+                sb.AppendLine($"REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {qRole};");
+                sb.AppendLine($"REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public FROM {qRole};");
                 sb.AppendLine($"DROP ROLE IF EXISTS {qRole};");
                 break;
             }
             case DatabaseType.MySQL:
             {
                 string h = string.IsNullOrWhiteSpace(host) ? "%" : host.Trim();
-                sb.AppendLine($"DROP USER IF EXISTS '{EscapeLiteral(principalName)}'@'{EscapeLiteral(h)}';");
+                sb.AppendLine($"DROP USER IF EXISTS '{EscapeMySqlLiteral(principalName.Trim())}'@'{EscapeMySqlLiteral(h)}';");
                 sb.AppendLine("FLUSH PRIVILEGES;");
                 break;
             }
@@ -267,7 +327,7 @@ public sealed class DatabaseUserService
     private static string BuildMssqlScript(UserManagementRequest req)
     {
         var sb = new StringBuilder();
-        string qUser = QuoteIdentifier(req.Username.Trim(), DatabaseType.MSSQL);
+        string qUser = QuoteSingleIdentifier(req.Username.Trim(), DatabaseType.MSSQL);
         string litUser = EscapeLiteral(req.Username.Trim());
         bool isRole = req.AccountKind == DatabaseAccountKind.RoleOnly;
 
@@ -302,6 +362,7 @@ public sealed class DatabaseUserService
                 sb.AppendLine($"IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'{litUser}')");
                 sb.AppendLine($"    CREATE LOGIN {qUser} WITH PASSWORD = N'{EscapeLiteral(pwd)}', CHECK_POLICY = OFF;");
             }
+            sb.AppendLine("GO");
             sb.AppendLine();
         }
 
@@ -333,11 +394,11 @@ public sealed class DatabaseUserService
         };
 
         string schema = string.IsNullOrWhiteSpace(req.TargetSchema) ? "dbo" : req.TargetSchema.Trim();
-        string qSchema = QuoteIdentifier(schema, DatabaseType.MSSQL);
+        string qSchema = QuoteSingleIdentifier(schema, DatabaseType.MSSQL);
 
         foreach (var db in dbs)
         {
-            string qDb = QuoteIdentifier(db, DatabaseType.MSSQL);
+            string qDb = QuoteSingleIdentifier(db, DatabaseType.MSSQL);
             sb.AppendLine($"-- Database: {db}");
             sb.AppendLine($"USE {qDb};");
 
@@ -356,6 +417,11 @@ public sealed class DatabaseUserService
                 else if (!string.IsNullOrEmpty(req.Password))
                 {
                     sb.AppendLine($"    CREATE USER {qUser} WITH PASSWORD = N'{EscapeLiteral(req.Password)}', DEFAULT_SCHEMA = {qSchema};");
+                    if (req.IsEditMode)
+                    {
+                        sb.AppendLine("ELSE");
+                        sb.AppendLine($"    ALTER USER {qUser} WITH PASSWORD = N'{EscapeLiteral(req.Password)}';");
+                    }
                 }
                 else
                 {
@@ -367,7 +433,7 @@ public sealed class DatabaseUserService
             {
                 foreach (var role in desiredRoles)
                 {
-                    sb.AppendLine($"ALTER ROLE {QuoteIdentifier(role, DatabaseType.MSSQL)} ADD MEMBER {qUser};");
+                    sb.AppendLine($"ALTER ROLE {QuoteSingleIdentifier(role, DatabaseType.MSSQL)} ADD MEMBER {qUser};");
                 }
 
                 if (req.IsEditMode && req.ReplaceExistingPermissions)
@@ -375,7 +441,7 @@ public sealed class DatabaseUserService
                     foreach (var stdRole in standardRoles.Where(r => !desiredRoles.Contains(r)))
                     {
                         sb.AppendLine($"IF IS_ROLEMEMBER(N'{stdRole}', N'{litUser}') = 1");
-                        sb.AppendLine($"    ALTER ROLE {QuoteIdentifier(stdRole, DatabaseType.MSSQL)} DROP MEMBER {qUser};");
+                        sb.AppendLine($"    ALTER ROLE {QuoteSingleIdentifier(stdRole, DatabaseType.MSSQL)} DROP MEMBER {qUser};");
                     }
                 }
 
@@ -394,7 +460,7 @@ public sealed class DatabaseUserService
                     foreach (var stdRole in standardRoles)
                     {
                         sb.AppendLine($"IF IS_ROLEMEMBER(N'{stdRole}', N'{litUser}') = 1");
-                        sb.AppendLine($"    ALTER ROLE {QuoteIdentifier(stdRole, DatabaseType.MSSQL)} DROP MEMBER {qUser};");
+                        sb.AppendLine($"    ALTER ROLE {QuoteSingleIdentifier(stdRole, DatabaseType.MSSQL)} DROP MEMBER {qUser};");
                     }
                 }
 
@@ -412,12 +478,13 @@ public sealed class DatabaseUserService
                 }
             }
 
+            sb.AppendLine("GO");
             sb.AppendLine();
         }
 
         if (!string.IsNullOrWhiteSpace(req.ActiveConnectionDatabase))
         {
-            sb.AppendLine($"USE {QuoteIdentifier(req.ActiveConnectionDatabase, DatabaseType.MSSQL)};");
+            sb.AppendLine($"USE {QuoteSingleIdentifier(req.ActiveConnectionDatabase, DatabaseType.MSSQL)};");
         }
 
         return sb.ToString().Trim();
@@ -439,15 +506,32 @@ public sealed class DatabaseUserService
     private static string BuildPostgresScript(UserManagementRequest req)
     {
         var sb = new StringBuilder();
-        string qRole = QuoteIdentifier(req.Username.Trim(), DatabaseType.PostgreSQL);
+        string qRole = QuoteSingleIdentifier(req.Username.Trim(), DatabaseType.PostgreSQL);
         bool isRoleOnly = req.AccountKind == DatabaseAccountKind.RoleOnly;
 
+        bool isSuper = req.SelectedEngineRoles.Contains("SUPERUSER", StringComparer.OrdinalIgnoreCase);
+        bool createDb = req.SelectedEngineRoles.Contains("CREATEDB", StringComparer.OrdinalIgnoreCase);
+        bool createRole = req.SelectedEngineRoles.Contains("CREATEROLE", StringComparer.OrdinalIgnoreCase);
+        bool replication = req.SelectedEngineRoles.Contains("REPLICATION", StringComparer.OrdinalIgnoreCase);
+        bool bypassRls = req.SelectedEngineRoles.Contains("BYPASSRLS", StringComparer.OrdinalIgnoreCase);
+
         var roleAttrs = new List<string> { isRoleOnly ? "NOLOGIN" : "LOGIN" };
-        if (req.SelectedEngineRoles.Contains("SUPERUSER", StringComparer.OrdinalIgnoreCase)) roleAttrs.Add("SUPERUSER");
-        if (req.SelectedEngineRoles.Contains("CREATEDB", StringComparer.OrdinalIgnoreCase)) roleAttrs.Add("CREATEDB");
-        if (req.SelectedEngineRoles.Contains("CREATEROLE", StringComparer.OrdinalIgnoreCase)) roleAttrs.Add("CREATEROLE");
-        if (req.SelectedEngineRoles.Contains("REPLICATION", StringComparer.OrdinalIgnoreCase)) roleAttrs.Add("REPLICATION");
-        if (req.SelectedEngineRoles.Contains("BYPASSRLS", StringComparer.OrdinalIgnoreCase)) roleAttrs.Add("BYPASSRLS");
+        if (req.IsEditMode)
+        {
+            roleAttrs.Add(isSuper ? "SUPERUSER" : "NOSUPERUSER");
+            roleAttrs.Add(createDb ? "CREATEDB" : "NOCREATEDB");
+            roleAttrs.Add(createRole ? "CREATEROLE" : "NOCREATEROLE");
+            roleAttrs.Add(replication ? "REPLICATION" : "NOREPLICATION");
+            roleAttrs.Add(bypassRls ? "BYPASSRLS" : "NOBYPASSRLS");
+        }
+        else
+        {
+            if (isSuper) roleAttrs.Add("SUPERUSER");
+            if (createDb) roleAttrs.Add("CREATEDB");
+            if (createRole) roleAttrs.Add("CREATEROLE");
+            if (replication) roleAttrs.Add("REPLICATION");
+            if (bypassRls) roleAttrs.Add("BYPASSRLS");
+        }
 
         if (!isRoleOnly && !string.IsNullOrEmpty(req.Password))
         {
@@ -470,7 +554,7 @@ public sealed class DatabaseUserService
 
         foreach (var db in dbs)
         {
-            string qDb = QuoteIdentifier(db, DatabaseType.PostgreSQL);
+            string qDb = QuoteSingleIdentifier(db, DatabaseType.PostgreSQL);
             sb.AppendLine(req.Preset == DatabaseAccessPreset.AdminOwner
                 ? $"GRANT ALL PRIVILEGES ON DATABASE {qDb} TO {qRole};"
                 : $"GRANT CONNECT ON DATABASE {qDb} TO {qRole};");
@@ -481,12 +565,12 @@ public sealed class DatabaseUserService
         {
             if (roleName.StartsWith("pg_", StringComparison.OrdinalIgnoreCase))
             {
-                sb.AppendLine($"GRANT {QuoteIdentifier(roleName, DatabaseType.PostgreSQL)} TO {qRole};");
+                sb.AppendLine($"GRANT {QuoteSingleIdentifier(roleName, DatabaseType.PostgreSQL)} TO {qRole};");
             }
         }
 
         string schema = string.IsNullOrWhiteSpace(req.TargetSchema) ? "public" : req.TargetSchema.Trim();
-        string qSchema = QuoteIdentifier(schema, DatabaseType.PostgreSQL);
+        string qSchema = QuoteSingleIdentifier(schema, DatabaseType.PostgreSQL);
         string grantOpt = req.WithGrantOption ? " WITH GRANT OPTION" : string.Empty;
 
         sb.AppendLine();
@@ -577,20 +661,20 @@ public sealed class DatabaseUserService
     private static string BuildMySqlScript(UserManagementRequest req)
     {
         var sb = new StringBuilder();
-        string user = EscapeLiteral(req.Username.Trim());
-        string host = EscapeLiteral(string.IsNullOrWhiteSpace(req.Host) ? "%" : req.Host.Trim());
+        string user = EscapeMySqlLiteral(req.Username.Trim());
+        string host = EscapeMySqlLiteral(string.IsNullOrWhiteSpace(req.Host) ? "%" : req.Host.Trim());
         string account = $"'{user}'@'{host}'";
 
         if (req.IsEditMode)
         {
             if (!string.IsNullOrEmpty(req.Password))
             {
-                sb.AppendLine($"ALTER USER {account} IDENTIFIED BY '{EscapeLiteral(req.Password)}';");
+                sb.AppendLine($"ALTER USER {account} IDENTIFIED BY '{EscapeMySqlLiteral(req.Password)}';");
             }
         }
         else
         {
-            string pwd = EscapeLiteral(req.Password ?? string.Empty);
+            string pwd = EscapeMySqlLiteral(req.Password ?? string.Empty);
             sb.AppendLine($"CREATE USER IF NOT EXISTS {account} IDENTIFIED BY '{pwd}';");
         }
 
@@ -608,7 +692,7 @@ public sealed class DatabaseUserService
 
         foreach (var db in dbs)
         {
-            string qDb = QuoteIdentifier(db, DatabaseType.MySQL);
+            string qDb = QuoteSingleIdentifier(db, DatabaseType.MySQL);
 
             if (req.IsEditMode && req.ReplaceExistingPermissions)
             {
@@ -643,7 +727,7 @@ public sealed class DatabaseUserService
                     string cleanTable = tbl.TableName.Contains('.')
                         ? tbl.TableName.Split('.').Last()
                         : tbl.TableName;
-                    string qTable = QuoteIdentifier(cleanTable, DatabaseType.MySQL);
+                    string qTable = QuoteSingleIdentifier(cleanTable, DatabaseType.MySQL);
                     sb.AppendLine($"GRANT {string.Join(", ", perms)} ON {qDb}.{qTable} TO {account}{grantOpt};");
                 }
             }
@@ -829,6 +913,10 @@ ORDER BY User, Host;";
             }
             return list;
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch
         {
             // Fallback when mysql.user system table is restricted for non-admin sessions
@@ -839,16 +927,34 @@ ORDER BY User, Host;";
                 : fallbackCmd.ExecuteScalar();
 
             string current = val?.ToString() ?? session.Config.Username;
-            var parts = current.Split('@');
+            var (parsedUser, parsedHost) = ParseMySqlCurrentUser(current);
             list.Add(new DatabasePrincipalInfo
             {
-                Name = parts[0],
-                Host = parts.Length > 1 ? parts[1] : "%",
+                Name = parsedUser,
+                Host = parsedHost,
                 PrincipalType = "Current User",
                 CanLogin = true
             });
             return list;
         }
+    }
+
+    internal static (string User, string Host) ParseMySqlCurrentUser(string current)
+    {
+        if (string.IsNullOrWhiteSpace(current))
+        {
+            return (string.Empty, "%");
+        }
+
+        int lastAt = current.LastIndexOf('@');
+        if (lastAt <= 0)
+        {
+            return (current.Trim(), "%");
+        }
+
+        string user = current[..lastAt].Trim();
+        string host = current[(lastAt + 1)..].Trim();
+        return (user, string.IsNullOrEmpty(host) ? "%" : host);
     }
 
     private static async Task<PrincipalPermissionSnapshot> GetMssqlPermissionsAsync(
@@ -1041,8 +1147,9 @@ WHERE grantee = '{litUser}';";
         var grants = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var rawLines = new List<string>();
         bool isSuper = false;
+        int grantRowsRead = 0;
 
-        string sql = $"SHOW GRANTS FOR '{EscapeLiteral(principalName)}'@'{EscapeLiteral(host)}';";
+        string sql = $"SHOW GRANTS FOR '{EscapeMySqlLiteral(principalName.Trim())}'@'{EscapeMySqlLiteral(host.Trim())}';";
         try
         {
             using var cmd = session.Connection.CreateCommand();
@@ -1054,23 +1161,14 @@ WHERE grantee = '{litUser}';";
                 {
                     string line = reader.GetString(0);
                     rawLines.Add(line);
-                    if (line.Contains("ALL PRIVILEGES", StringComparison.OrdinalIgnoreCase))
-                    {
-                        isSuper = true;
-                        grants.UnionWith(new[] { "SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE", "CREATE", "ALTER", "DROP", "INDEX", "REFERENCES" });
-                    }
-                    else
-                    {
-                        foreach (var key in new[] { "SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE", "CREATE", "ALTER", "DROP", "INDEX", "REFERENCES" })
-                        {
-                            if (Regex.IsMatch(line, $@"\b{key}\b", RegexOptions.IgnoreCase))
-                            {
-                                grants.Add(key);
-                            }
-                        }
-                    }
+                    grantRowsRead++;
+                    ParseMySqlGrantLine(line, grants, ref isSuper);
                 }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -1079,7 +1177,7 @@ WHERE grantee = '{litUser}';";
 
         return new PrincipalPermissionSnapshot
         {
-            Found = rawLines.Count > 0,
+            Found = grantRowsRead > 0,
             IsSuperUser = isSuper,
             GrantedPrivileges = grants,
             RawGrantLines = rawLines,
@@ -1087,14 +1185,46 @@ WHERE grantee = '{litUser}';";
         };
     }
 
-    private static DatabaseAccessPreset InferPreset(
+    internal static void ParseMySqlGrantLine(string line, HashSet<string> grants, ref bool isSuper)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+
+        var match = Regex.Match(line, @"^\s*GRANT\s+(?<privs>.+?)\s+ON\s+(?<target>.+?)\s+TO\b", RegexOptions.IgnoreCase);
+        if (!match.Success) return;
+
+        string privClause = match.Groups["privs"].Value;
+        string targetClause = match.Groups["target"].Value.Trim();
+
+        if (privClause.Contains("ALL PRIVILEGES", StringComparison.OrdinalIgnoreCase))
+        {
+            if (targetClause.Equals("*.*", StringComparison.Ordinal))
+            {
+                isSuper = true;
+            }
+            grants.Add("ALL PRIVILEGES");
+            grants.UnionWith(new[] { "SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE", "CREATE", "ALTER", "DROP", "INDEX", "REFERENCES" });
+            return;
+        }
+
+        foreach (var key in new[] { "SELECT", "INSERT", "UPDATE", "DELETE", "EXECUTE", "CREATE", "ALTER", "DROP", "INDEX", "REFERENCES" })
+        {
+            if (Regex.IsMatch(privClause, $@"\b{key}\b", RegexOptions.IgnoreCase))
+            {
+                grants.Add(key);
+            }
+        }
+    }
+
+    internal static DatabaseAccessPreset InferPreset(
         IReadOnlyCollection<string> roles,
         HashSet<string> grants,
         DatabaseType dbType)
     {
         if (roles.Contains("db_owner", StringComparer.OrdinalIgnoreCase) ||
             roles.Contains("SUPERUSER", StringComparer.OrdinalIgnoreCase) ||
-            (grants.Contains("SELECT") && grants.Contains("INSERT") && grants.Contains("DELETE") && grants.Contains("DROP") && grants.Contains("CREATE")))
+            roles.Contains("SUPER", StringComparer.OrdinalIgnoreCase) ||
+            grants.Contains("ALL PRIVILEGES") ||
+            grants.Contains("CONTROL"))
         {
             return DatabaseAccessPreset.AdminOwner;
         }

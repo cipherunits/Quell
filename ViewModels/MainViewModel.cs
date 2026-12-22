@@ -850,6 +850,7 @@ public partial class MainViewModel : ViewModelBase
                     SampleQueryResult.TargetDatabaseName = SelectedTargetDatabase?.FullDisplayName ?? databaseName;
                     Navbar.UpdateConnectionStatus();
                     await Sidebar.RefreshAsync();
+                    _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(key);
                 }
                 return;
             }
@@ -874,6 +875,7 @@ public partial class MainViewModel : ViewModelBase
             await Task.Run(() => DatabaseSessionService.Instance.ConnectAsync(config));
             await RefreshAvailableDatabasesAsync();
             await Sidebar.RefreshAsync();
+            _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(config.ConnectionKey);
         }
         catch (Exception ex)
         {
@@ -977,6 +979,7 @@ public partial class MainViewModel : ViewModelBase
                 SelectedTargetDatabase = match;
             }
             await Sidebar.RefreshAsync();
+            _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(key);
         }
         catch (Exception ex)
         {
@@ -1195,6 +1198,7 @@ public partial class MainViewModel : ViewModelBase
                 SampleQueryResult.LoadingMessage = !string.IsNullOrWhiteSpace(inferredTable)
                     ? $"Loading {inferredTable}..."
                     : "Executing query...";
+                _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(key);
             }
             else
             {
@@ -1991,16 +1995,25 @@ public partial class MainViewModel : ViewModelBase
         Footer.SwitchTab();
     }
 
-    private static string? ExtractTableNameFromQuery(string query)
+    internal static string? ExtractTableNameFromQuery(string query)
     {
         if (string.IsNullOrWhiteSpace(query)) return null;
+
+        string masked = SqlIntelliSenseContext.MaskCommentsAndStrings(query);
+        const string identifierPart = @"(?:\[[^\]]+\]|""[^""]+""|`[^`]+`|[\w]+)";
+        string pattern = $@"\b(?:FROM|UPDATE|INSERT\s+INTO)\s+({identifierPart}(?:\s*\.\s*{identifierPart})*)";
+
         var match = System.Text.RegularExpressions.Regex.Match(
-            query,
-            @"\bFROM\s+([\[\]""`\w\.]+)",
+            masked,
+            pattern,
             System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
         if (match.Success)
         {
-            return match.Groups[1].Value.Trim().TrimEnd(';');
+            var group = match.Groups[1];
+            // Slice from original query so bracketed/quoted identifiers with spaces retain exact characters
+            string extracted = query.Substring(group.Index, group.Length).Trim().TrimEnd(';');
+            return string.IsNullOrWhiteSpace(extracted) ? null : extracted;
         }
         return null;
     }
@@ -2233,10 +2246,9 @@ public partial class MainViewModel : ViewModelBase
                 cachedTables = activeDb.AllTableNodes.Select(t => t.Table).ToList();
             }
 
-            // Check if schema changed (e.g. new table added or table dropped)
+            // Check if schema changed (e.g. new table added, dropped, or moved across schemas)
             bool schemaChanged = cachedTables.Count > 0 &&
-                (cachedTables.Count != cachedData.TableCount ||
-                 !cachedTables.All(t => cachedData.KnownTableNames.Contains(t.TableName)));
+                DiagramCacheService.Instance.IsStale(dbKey, cachedTables.Select(t => t.FullName));
 
             if (!schemaChanged)
             {
@@ -2272,7 +2284,13 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            var cachedTables = DatabaseSessionService.Instance.GetActiveCachedTables();
+            var cachedTables = forceRefresh
+                ? await DatabaseMetadataService.Instance.GetTablesAsync(sessionKey, forceRefresh: true)
+                : DatabaseSessionService.Instance.GetActiveCachedTables();
+            if (cachedTables.Count == 0)
+            {
+                cachedTables = await DatabaseMetadataService.Instance.GetTablesAsync(sessionKey, forceRefresh: forceRefresh);
+            }
             var activeDb = Sidebar.DatabaseNodes.FirstOrDefault(n => n.IsActive) ?? Sidebar.DatabaseNodes.FirstOrDefault(n => n.IsConnected);
             if (cachedTables.Count == 0 && activeDb != null)
             {
@@ -2299,7 +2317,7 @@ public partial class MainViewModel : ViewModelBase
                 try
                 {
                     var schema = await DatabaseMetadataService.Instance
-                        .GetTableSchemaAsync(t.FullName, sessionKey)
+                        .GetTableSchemaAsync(t.FullName, sessionKey, forceRefresh: forceRefresh)
                         .ConfigureAwait(false);
 
                     var item = new DiagramTableItem
@@ -2475,7 +2493,7 @@ public partial class MainViewModel : ViewModelBase
                 SampleQueryResult.HasLastQueryMessage = true;
                 return;
             }
-            sql = $"OPTIMIZE TABLE {tableTarget};";
+            sql = $"OPTIMIZE TABLE {QueryResultTableViewModel.FormatIdentifier(tableTarget, DatabaseType.MySQL)};";
         }
         else
         {
@@ -2511,18 +2529,23 @@ public partial class MainViewModel : ViewModelBase
         SampleQueryResult.HasLastQueryMessage = true;
     }
 
-    private async Task<(bool Success, string Message, int RowCount)> ExecuteDataExportAsync(
+    internal async Task<(bool Success, string Message, int RowCount)> ExecuteDataExportAsync(
         string source, string tableName, bool includeHeaders, string filePath)
     {
         try
         {
             List<string> columns = new();
             List<Dictionary<string, string>> rows = new();
+            DatabaseType exportDbType = SampleQueryResult.CurrentDatabaseType;
 
             if (source.Contains("Table", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(tableName))
             {
                 string key = SelectedTargetDatabase?.Key ?? DatabaseSessionService.Instance.ActiveSession?.Key ?? string.Empty;
-                var res = await DatabaseSessionService.Instance.ExecuteQueryAsync($"SELECT * FROM {tableName};", key);
+                exportDbType = SelectedTargetDatabase?.DatabaseType
+                    ?? DatabaseSessionService.Instance.ActiveSession?.DatabaseType
+                    ?? exportDbType;
+                string quotedQueryTable = QueryResultTableViewModel.FormatIdentifier(tableName, exportDbType);
+                var res = await DatabaseSessionService.Instance.ExecuteQueryAsync($"SELECT * FROM {quotedQueryTable};", key);
                 if (!res.Success)
                 {
                     return (false, $"Failed to query table {tableName}: {res.Message}", 0);
@@ -2596,13 +2619,14 @@ public partial class MainViewModel : ViewModelBase
             else if (ext == ".sql")
             {
                 string target = !string.IsNullOrWhiteSpace(tableName) ? tableName : "ExportedTable";
+                string quotedTarget = QueryResultTableViewModel.FormatIdentifier(target, exportDbType);
+                var colNames = string.Join(", ", columns.Select(c => QueryResultTableViewModel.FormatIdentifier(c, exportDbType)));
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine($"-- Exported data for table {target}");
                 foreach (var row in rows)
                 {
-                    var colNames = string.Join(", ", columns.Select(c => $"[{c}]"));
-                    var values = string.Join(", ", columns.Select(c => $"'{row.GetValueOrDefault(c, "").Replace("'", "''")}'"));
-                    sb.AppendLine($"INSERT INTO {target} ({colNames}) VALUES ({values});");
+                    var values = string.Join(", ", columns.Select(c => FormatExportSqlValue(row.GetValueOrDefault(c, ""), exportDbType)));
+                    sb.AppendLine($"INSERT INTO {quotedTarget} ({colNames}) VALUES ({values});");
                 }
                 await System.IO.File.WriteAllTextAsync(filePath, sb.ToString(), System.Text.Encoding.UTF8);
             }
@@ -2655,7 +2679,18 @@ public partial class MainViewModel : ViewModelBase
         return val;
     }
 
-    private static string GenerateExcelXml(List<string> columns, List<Dictionary<string, string>> rows, bool includeHeaders = true)
+    private static string FormatExportSqlValue(string val, DatabaseType dbType)
+    {
+        if (string.Equals(val, "NULL", StringComparison.OrdinalIgnoreCase))
+        {
+            return "NULL";
+        }
+        return dbType == DatabaseType.MySQL
+            ? $"'{DatabaseUserService.EscapeMySqlLiteral(val)}'"
+            : $"'{val.Replace("'", "''")}'";
+    }
+
+    internal static string GenerateExcelXml(List<string> columns, List<Dictionary<string, string>> rows, bool includeHeaders = true)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\"?>");
@@ -2678,7 +2713,8 @@ public partial class MainViewModel : ViewModelBase
             sb.AppendLine("   <Row ss:StyleID=\"HeaderStyle\">");
             foreach (var col in columns)
             {
-                sb.AppendLine($"    <Cell><Data ss:Type=\"String\">{System.Security.SecurityElement.Escape(col)}</Data></Cell>");
+                string safeCol = ExcelDataService.SanitizeXmlText(col);
+                sb.AppendLine($"    <Cell><Data ss:Type=\"String\">{System.Security.SecurityElement.Escape(safeCol)}</Data></Cell>");
             }
             sb.AppendLine("   </Row>");
         }
@@ -2688,8 +2724,8 @@ public partial class MainViewModel : ViewModelBase
             sb.AppendLine("   <Row>");
             foreach (var col in columns)
             {
-                string val = row.GetValueOrDefault(col, "");
-                string type = double.TryParse(val, out _) && !val.StartsWith("0") && val.Length < 11 ? "Number" : "String";
+                string val = ExcelDataService.SanitizeXmlText(row.GetValueOrDefault(col, ""));
+                string type = IsExcelXmlNumber(val) ? "Number" : "String";
                 sb.AppendLine($"    <Cell><Data ss:Type=\"{type}\">{System.Security.SecurityElement.Escape(val)}</Data></Cell>");
             }
             sb.AppendLine("   </Row>");
@@ -2699,6 +2735,22 @@ public partial class MainViewModel : ViewModelBase
         sb.AppendLine(" </Worksheet>");
         sb.AppendLine("</Workbook>");
         return sb.ToString();
+    }
+
+    private static bool IsExcelXmlNumber(string val)
+    {
+        if (string.IsNullOrWhiteSpace(val) || val.Length >= 11) return false;
+        string s = val.Trim();
+        if (s != val) return false;
+
+        int signOffset = (s[0] == '-' || s[0] == '+') ? 1 : 0;
+        if (s.Length - signOffset > 1 && s[signOffset] == '0' && s[signOffset + 1] != '.')
+        {
+            return false;
+        }
+
+        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+               && double.IsFinite(d);
     }
 
     private async Task<(bool Success, string Message, int RowsImported)> ExecuteDataImportAsync(
@@ -2828,12 +2880,12 @@ public partial class MainViewModel : ViewModelBase
                         if (updateAssignments.Count > 0)
                         {
                             string updateStmt = $"UPDATE {quotedTarget} SET {string.Join(", ", updateAssignments)} WHERE {quotedKey} = {keyVal};";
-                            string insertStmt = $"INSERT INTO {quotedTarget} ({colsSql}) SELECT {string.Join(", ", rowVals)} WHERE NOT EXISTS (SELECT 1 FROM {quotedTarget} WHERE {quotedKey} = {keyVal});";
+                            string insertStmt = BuildOverwriteInsertStatement(dbType, quotedTarget, colsSql, rowVals, quotedKey, keyVal);
                             batchStatements.Add($"{updateStmt}\n{insertStmt}");
                         }
                         else
                         {
-                            string insertStmt = $"INSERT INTO {quotedTarget} ({colsSql}) SELECT {string.Join(", ", rowVals)} WHERE NOT EXISTS (SELECT 1 FROM {quotedTarget} WHERE {quotedKey} = {keyVal});";
+                            string insertStmt = BuildOverwriteInsertStatement(dbType, quotedTarget, colsSql, rowVals, quotedKey, keyVal);
                             batchStatements.Add(insertStmt);
                         }
                     }
@@ -2957,7 +3009,19 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private static List<string> ExtractRowValues(List<string> row, List<ImportColumnMappingItem> mappedCols, DatabaseType dbType)
+    internal static string BuildOverwriteInsertStatement(
+        DatabaseType dbType,
+        string quotedTarget,
+        string colsSql,
+        IReadOnlyList<string> rowVals,
+        string quotedKey,
+        string keyVal)
+    {
+        string fromClause = dbType == DatabaseType.MySQL ? " FROM DUAL" : string.Empty;
+        return $"INSERT INTO {quotedTarget} ({colsSql}) SELECT {string.Join(", ", rowVals)}{fromClause} WHERE NOT EXISTS (SELECT 1 FROM {quotedTarget} WHERE {quotedKey} = {keyVal});";
+    }
+
+    internal static List<string> ExtractRowValues(List<string> row, List<ImportColumnMappingItem> mappedCols, DatabaseType dbType)
     {
         var rowVals = new List<string>();
         foreach (var mapping in mappedCols)
@@ -2984,12 +3048,12 @@ public partial class MainViewModel : ViewModelBase
             {
                 rawVal = rawVal.Trim();
                 string dt = (mapping.DataType ?? string.Empty).ToUpperInvariant();
-                if ((dt.Contains("INT") || dt.Contains("DECIMAL") || dt.Contains("NUMERIC") || dt.Contains("FLOAT") || dt.Contains("DOUBLE") || dt.Contains("REAL"))
-                    && decimal.TryParse(rawVal, NumberStyles.Any, CultureInfo.InvariantCulture, out var numVal))
+                if (IsNumericSqlType(dt)
+                    && decimal.TryParse(rawVal, NumberStyles.Float | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var numVal))
                 {
                     rowVals.Add(numVal.ToString(CultureInfo.InvariantCulture));
                 }
-                else if ((dt.Contains("BOOL") || dt.Contains("BIT")) && bool.TryParse(rawVal, out var bVal))
+                else if (IsBooleanSqlType(dt) && TryParseSqlBoolean(rawVal, out var bVal))
                 {
                     if (dbType == DatabaseType.PostgreSQL)
                     {
@@ -3002,21 +3066,56 @@ public partial class MainViewModel : ViewModelBase
                 }
                 else
                 {
-                    string escaped = rawVal.Replace("'", "''");
-                    rowVals.Add($"'{escaped}'");
+                    rowVals.Add(FormatExportSqlValue(rawVal, dbType));
                 }
             }
         }
         return rowVals;
     }
 
-    private static int ExtractExcelColumnIndex(string option)
+    private static bool IsNumericSqlType(string upperDataType)
     {
-        if (string.IsNullOrWhiteSpace(option)) return -1;
-        string letter = option.Contains(':') ? option.Split(':')[0].Trim() : option.Trim();
-        if (string.IsNullOrEmpty(letter) || !char.IsLetter(letter[0])) return -1;
-        return ExcelDataService.ParseColumnIndexFromRef(letter);
+        if (string.IsNullOrWhiteSpace(upperDataType)) return false;
+        int parenIdx = upperDataType.IndexOf('(');
+        string baseType = (parenIdx > 0 ? upperDataType[..parenIdx] : upperDataType).Trim();
+        // Strip modifiers like UNSIGNED / PRECISION
+        string firstWord = baseType.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+
+        return firstWord is "INT" or "INTEGER" or "BIGINT" or "SMALLINT" or "TINYINT" or "MEDIUMINT"
+            or "INT2" or "INT4" or "INT8" or "SERIAL" or "BIGSERIAL" or "SMALLSERIAL"
+            or "DECIMAL" or "NUMERIC" or "NUMBER" or "DEC" or "FIXED"
+            or "FLOAT" or "FLOAT4" or "FLOAT8" or "DOUBLE" or "REAL"
+            or "MONEY" or "SMALLMONEY";
     }
+
+    private static bool IsBooleanSqlType(string upperDataType)
+    {
+        if (string.IsNullOrWhiteSpace(upperDataType)) return false;
+        int parenIdx = upperDataType.IndexOf('(');
+        string baseType = (parenIdx > 0 ? upperDataType[..parenIdx] : upperDataType).Trim();
+        string firstWord = baseType.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? string.Empty;
+        return firstWord is "BOOL" or "BOOLEAN" or "BIT";
+    }
+
+    private static bool TryParseSqlBoolean(string value, out bool result)
+    {
+        if (bool.TryParse(value, out result)) return true;
+        if (value == "1" || value.Equals("yes", StringComparison.OrdinalIgnoreCase) || value.Equals("y", StringComparison.OrdinalIgnoreCase))
+        {
+            result = true;
+            return true;
+        }
+        if (value == "0" || value.Equals("no", StringComparison.OrdinalIgnoreCase) || value.Equals("n", StringComparison.OrdinalIgnoreCase))
+        {
+            result = false;
+            return true;
+        }
+        result = false;
+        return false;
+    }
+
+    private static int ExtractExcelColumnIndex(string option)
+        => ImportDataModalViewModel.ExtractExcelColumnIndexStatic(option);
 
     private async Task ExecuteDatabaseBackupAsync()
     {
@@ -3052,15 +3151,16 @@ public partial class MainViewModel : ViewModelBase
 
             foreach (var t in tables)
             {
+                string quotedTable = QueryResultTableViewModel.FormatIdentifier(t.FullName, dbType);
                 sb.AppendLine($"-- Table: {t.FullName}");
-                var queryRes = await DatabaseSessionService.Instance.ExecuteQueryAsync($"SELECT * FROM {t.FullName};", key);
+                var queryRes = await DatabaseSessionService.Instance.ExecuteQueryAsync($"SELECT * FROM {quotedTable};", key);
                 if (queryRes.Success && queryRes.ColumnNames.Count > 0)
                 {
-                    string colList = string.Join(", ", queryRes.ColumnNames.Select(c => $"[{c}]"));
+                    string colList = string.Join(", ", queryRes.ColumnNames.Select(c => QueryResultTableViewModel.FormatIdentifier(c, dbType)));
                     foreach (var row in queryRes.Rows)
                     {
-                        var valList = string.Join(", ", queryRes.ColumnNames.Select(c => $"'{row[c].Replace("'", "''")}'"));
-                        sb.AppendLine($"INSERT INTO {t.FullName} ({colList}) VALUES ({valList});");
+                        var valList = string.Join(", ", queryRes.ColumnNames.Select(c => FormatExportSqlValue(row[c], dbType)));
+                        sb.AppendLine($"INSERT INTO {quotedTable} ({colList}) VALUES ({valList});");
                     }
                 }
                 sb.AppendLine();
@@ -3086,7 +3186,7 @@ public partial class MainViewModel : ViewModelBase
         ShowQueryResultFooter();
     }
 
-    private async Task GenerateTableScriptAsync(string tableName, string sessionKey, string mode)
+    internal async Task GenerateTableScriptAsync(string tableName, string sessionKey, string mode)
     {
         string key = !string.IsNullOrEmpty(sessionKey) ? sessionKey : (ResolveActiveSessionKey() ?? string.Empty);
         bool isConnected = !string.IsNullOrEmpty(key) && DatabaseSessionService.Instance.IsSessionOpen(key);
@@ -3112,12 +3212,20 @@ public partial class MainViewModel : ViewModelBase
             sb.AppendLine($"CREATE TABLE {formattedTable} (");
             if (cols.Count > 0)
             {
+                bool hasCompositePk = pks.Count > 1;
                 for (int i = 0; i < cols.Count; i++)
                 {
                     var col = cols[i];
-                    string pkStr = pks.Contains(col.ColumnName, StringComparer.OrdinalIgnoreCase) ? " PRIMARY KEY" : "";
-                    string comma = (i < cols.Count - 1) ? "," : "";
+                    string pkStr = (!hasCompositePk && pks.Contains(col.ColumnName, StringComparer.OrdinalIgnoreCase))
+                        ? " PRIMARY KEY"
+                        : "";
+                    string comma = (i < cols.Count - 1 || hasCompositePk) ? "," : "";
                     sb.AppendLine($"    {QueryResultTableViewModel.FormatIdentifier(col.ColumnName, dbType)} {col.DataType}{pkStr}{comma}");
+                }
+                if (hasCompositePk)
+                {
+                    string pkList = string.Join(", ", pks.Select(p => QueryResultTableViewModel.FormatIdentifier(p, dbType)));
+                    sb.AppendLine($"    PRIMARY KEY ({pkList})");
                 }
             }
             sb.AppendLine(");");
@@ -3139,10 +3247,17 @@ public partial class MainViewModel : ViewModelBase
             if (setCols.Count == 0) setCols = cols;
             sb.AppendLine($"UPDATE {formattedTable}");
             sb.AppendLine("SET");
-            for (int i = 0; i < setCols.Count; i++)
+            if (setCols.Count > 0)
             {
-                string comma = i < setCols.Count - 1 ? "," : "";
-                sb.AppendLine($"    {QueryResultTableViewModel.FormatIdentifier(setCols[i].ColumnName, dbType)} = <{setCols[i].ColumnName}>{comma}");
+                for (int i = 0; i < setCols.Count; i++)
+                {
+                    string comma = i < setCols.Count - 1 ? "," : "";
+                    sb.AppendLine($"    {QueryResultTableViewModel.FormatIdentifier(setCols[i].ColumnName, dbType)} = <{setCols[i].ColumnName}>{comma}");
+                }
+            }
+            else
+            {
+                sb.AppendLine("    col1 = <val1>");
             }
             string pkCol = pks.FirstOrDefault() ?? cols.FirstOrDefault().ColumnName ?? "Id";
             sb.AppendLine($"WHERE {QueryResultTableViewModel.FormatIdentifier(pkCol, dbType)} = <{pkCol}>;");
@@ -3171,14 +3286,18 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
-    private void GenerateTableDdlFor(string tableName)
+    internal void GenerateTableDdlFor(string tableName)
     {
         bool isConnected = HasActiveDatabaseConnection();
         string? sessionKey = ResolveActiveSessionKey();
-        string clean = tableName.Trim('[', ']', '"');
+        DatabaseType dbType = SelectedTargetDatabase?.DatabaseType
+            ?? DatabaseSessionService.Instance.ActiveSession?.Config.DatabaseType
+            ?? DatabaseType.MSSQL;
+        string clean = tableName.Trim('[', ']', '"', '`');
+        string formattedTable = QueryResultTableViewModel.FormatIdentifier(clean, dbType);
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"-- DDL Script generated by Quell for {clean}");
-        sb.AppendLine($"CREATE TABLE {clean} (");
+        sb.AppendLine($"CREATE TABLE {formattedTable} (");
 
         var cols = isConnected
             ? DatabaseSessionService.Instance.GetColumnsAsync(clean, sessionKey).GetAwaiter().GetResult()
@@ -3189,12 +3308,18 @@ public partial class MainViewModel : ViewModelBase
 
         if (cols.Count > 0)
         {
+            bool hasCompositePk = pks.Count > 1;
             for (int i = 0; i < cols.Count; i++)
             {
                 var col = cols[i];
-                string pkStr = pks.Contains(col.ColumnName, StringComparer.OrdinalIgnoreCase) ? " PRIMARY KEY" : "";
-                string comma = (i < cols.Count - 1) ? "," : "";
-                sb.AppendLine($"    [{col.ColumnName}] {col.DataType}{pkStr}{comma}");
+                string pkStr = (!hasCompositePk && pks.Contains(col.ColumnName, StringComparer.OrdinalIgnoreCase)) ? " PRIMARY KEY" : "";
+                string comma = (i < cols.Count - 1 || hasCompositePk) ? "," : "";
+                sb.AppendLine($"    {QueryResultTableViewModel.FormatIdentifier(col.ColumnName, dbType)} {col.DataType}{pkStr}{comma}");
+            }
+            if (hasCompositePk)
+            {
+                string pkList = string.Join(", ", pks.Select(p => QueryResultTableViewModel.FormatIdentifier(p, dbType)));
+                sb.AppendLine($"    PRIMARY KEY ({pkList})");
             }
         }
         else if (!isConnected)

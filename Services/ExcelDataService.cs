@@ -51,11 +51,16 @@ public static class ExcelDataService
         }
         else if (ext is ".xml")
         {
-            return ReadSpreadsheetXml(filePath, firstRowIsHeader);
+            return ReadSpreadsheetXml(filePath, targetSheet, firstRowIsHeader);
         }
         else
         {
-            // Fallback: try CSV first, then XLSX
+            // Detect ZIP/OpenXML magic bytes ("PK\x03\x04") before assuming text/CSV
+            if (IsZipArchiveFile(filePath))
+            {
+                return ReadXlsx(filePath, targetSheet, firstRowIsHeader);
+            }
+
             try
             {
                 return ReadCsv(filePath, firstRowIsHeader);
@@ -64,6 +69,21 @@ public static class ExcelDataService
             {
                 return ReadXlsx(filePath, targetSheet, firstRowIsHeader);
             }
+        }
+    }
+
+    private static bool IsZipArchiveFile(string filePath)
+    {
+        try
+        {
+            using var fs = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            Span<byte> header = stackalloc byte[4];
+            int read = fs.Read(header);
+            return read == 4 && header[0] == 0x50 && header[1] == 0x4B && header[2] == 0x03 && header[3] == 0x04;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -77,23 +97,40 @@ public static class ExcelDataService
         using var stream = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
 
-        // 1. Read Shared Strings (xl/sharedStrings.xml)
+        // 1. Read Shared Strings (xl/sharedStrings.xml), excluding phonetic ruby <rPh> runs
         var sharedStrings = new List<string>();
-        var sharedStringsEntry = archive.GetEntry("xl/sharedStrings.xml");
+        var sharedStringsEntry = FindZipEntry(archive, "xl/sharedStrings.xml");
         if (sharedStringsEntry != null)
         {
             using var ssStream = sharedStringsEntry.Open();
             var ssDoc = XDocument.Load(ssStream);
             foreach (var si in ssDoc.Descendants(MainNs + "si"))
             {
-                var textElements = si.Descendants(MainNs + "t").Select(t => t.Value);
-                sharedStrings.Add(string.Concat(textElements));
+                sharedStrings.Add(ExtractRichTextExcludingRuby(si));
+            }
+        }
+
+        // 1b. Read workbook relationships (xl/_rels/workbook.xml.rels) to map r:id -> worksheet path
+        var relTargets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var wbRelsEntry = FindZipEntry(archive, "xl/_rels/workbook.xml.rels");
+        if (wbRelsEntry != null)
+        {
+            using var relStream = wbRelsEntry.Open();
+            var relDoc = XDocument.Load(relStream);
+            foreach (var rel in relDoc.Descendants().Where(e => e.Name.LocalName == "Relationship"))
+            {
+                string id = rel.Attribute("Id")?.Value ?? string.Empty;
+                string target = rel.Attribute("Target")?.Value ?? string.Empty;
+                if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(target))
+                {
+                    relTargets[id] = NormalizeWorksheetEntryPath(target);
+                }
             }
         }
 
         // 2. Discover Sheets (xl/workbook.xml)
         var sheetEntries = new List<(string Name, string SheetId, string RelId)>();
-        var workbookEntry = archive.GetEntry("xl/workbook.xml");
+        var workbookEntry = FindZipEntry(archive, "xl/workbook.xml");
         if (workbookEntry != null)
         {
             using var wbStream = workbookEntry.Open();
@@ -114,19 +151,25 @@ public static class ExcelDataService
             sheetEntries.Add(("Sheet1", "1", "rId1"));
         }
 
-        // 3. Resolve target worksheet path
-        string chosenSheetName = !string.IsNullOrWhiteSpace(targetSheet) && data.SheetNames.Contains(targetSheet)
-            ? targetSheet
-            : sheetEntries[0].Name;
-
+        // 3. Resolve target worksheet path (case-insensitive sheet match + workbook.xml.rels resolution)
+        string? matchedSheet = !string.IsNullOrWhiteSpace(targetSheet)
+            ? data.SheetNames.FirstOrDefault(n => n.Equals(targetSheet, StringComparison.OrdinalIgnoreCase))
+            : null;
+        string chosenSheetName = matchedSheet ?? sheetEntries[0].Name;
         data.ActiveSheet = chosenSheetName;
 
         int sheetIndex = sheetEntries.FindIndex(s => s.Name.Equals(chosenSheetName, StringComparison.OrdinalIgnoreCase));
         if (sheetIndex < 0) sheetIndex = 0;
 
-        // Try standard naming convention first, or fallback by index
-        var wsEntry = archive.GetEntry($"xl/worksheets/sheet{sheetIndex + 1}.xml")
-                      ?? archive.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml"));
+        ZipArchiveEntry? wsEntry = null;
+        string chosenRelId = sheetEntries[sheetIndex].RelId;
+        if (!string.IsNullOrEmpty(chosenRelId) && relTargets.TryGetValue(chosenRelId, out var resolvedPath))
+        {
+            wsEntry = FindZipEntry(archive, resolvedPath);
+        }
+
+        wsEntry ??= FindZipEntry(archive, $"xl/worksheets/sheet{sheetIndex + 1}.xml")
+                    ?? archive.Entries.FirstOrDefault(e => e.FullName.StartsWith("xl/worksheets/sheet", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase));
 
         if (wsEntry == null)
         {
@@ -137,17 +180,28 @@ public static class ExcelDataService
         using var wsStream = wsEntry.Open();
         var wsDoc = XDocument.Load(wsStream);
 
+        const int maxAllowedExcelColIndex = 16383; // Excel max column XFD
         var rawRows = new List<List<string>>();
 
         foreach (var rowElem in wsDoc.Descendants(MainNs + "row"))
         {
             var cellDict = new Dictionary<int, string>();
-            int maxCol = 0;
+            int maxCol = -1;
+            int nextColIdx = 0;
 
             foreach (var c in rowElem.Elements(MainNs + "c"))
             {
                 string cellRef = c.Attribute("r")?.Value ?? string.Empty;
-                int colIdx = ParseColumnIndexFromRef(cellRef);
+                int colIdx = string.IsNullOrWhiteSpace(cellRef)
+                    ? nextColIdx
+                    : ParseColumnIndexFromRef(cellRef);
+                nextColIdx = colIdx + 1;
+
+                if (colIdx < 0 || colIdx > maxAllowedExcelColIndex)
+                {
+                    continue;
+                }
+
                 maxCol = Math.Max(maxCol, colIdx);
 
                 string type = c.Attribute("t")?.Value ?? string.Empty;
@@ -163,7 +217,8 @@ public static class ExcelDataService
                 }
                 else if (type == "inlineStr")
                 {
-                    value = c.Element(MainNs + "is")?.Element(MainNs + "t")?.Value ?? string.Empty;
+                    var inlineElem = c.Element(MainNs + "is");
+                    value = inlineElem != null ? ExtractRichTextExcludingRuby(inlineElem) : string.Empty;
                 }
                 else
                 {
@@ -174,14 +229,18 @@ public static class ExcelDataService
                 cellDict[colIdx] = value?.Trim() ?? string.Empty;
             }
 
-            if (cellDict.Count > 0)
+            if (cellDict.Count > 0 && maxCol >= 0)
             {
-                var rowList = new List<string>();
+                var rowList = new List<string>(maxCol + 1);
                 for (int i = 0; i <= maxCol; i++)
                 {
                     rowList.Add(cellDict.TryGetValue(i, out var val) ? val : string.Empty);
                 }
-                rawRows.Add(rowList);
+
+                if (rowList.Any(v => !string.IsNullOrWhiteSpace(v)))
+                {
+                    rawRows.Add(rowList);
+                }
             }
         }
 
@@ -243,18 +302,13 @@ public static class ExcelDataService
             SheetNames = { Path.GetFileNameWithoutExtension(filePath) }
         };
 
-        var allLines = File.ReadAllLines(filePath, Encoding.UTF8);
-        if (allLines.Length == 0) return data;
+        string content = File.ReadAllText(filePath, Encoding.UTF8);
+        if (string.IsNullOrWhiteSpace(content)) return data;
 
-        char delimiter = DetectCsvDelimiter(allLines);
-        var rawRows = new List<List<string>>();
-
-        foreach (var line in allLines)
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            var tokens = ParseCsvLine(line, delimiter);
-            rawRows.Add(tokens);
-        }
+        char delimiter = DetectCsvDelimiter(content, filePath);
+        var rawRows = ParseCsvRecords(content, delimiter)
+            .Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c)))
+            .ToList();
 
         if (rawRows.Count == 0) return data;
 
@@ -304,6 +358,9 @@ public static class ExcelDataService
     /// Reads Excel SpreadsheetML 2003 XML format.
     /// </summary>
     public static SpreadsheetData ReadSpreadsheetXml(string filePath, bool firstRowIsHeader = true)
+        => ReadSpreadsheetXml(filePath, targetSheet: null, firstRowIsHeader: firstRowIsHeader);
+
+    public static SpreadsheetData ReadSpreadsheetXml(string filePath, string? targetSheet, bool firstRowIsHeader = true)
     {
         var data = new SpreadsheetData();
         XNamespace ssNs = "urn:schemas-microsoft-com:office:spreadsheet";
@@ -318,9 +375,16 @@ public static class ExcelDataService
         }
 
         if (data.SheetNames.Count == 0) data.SheetNames.Add("Sheet1");
-        data.ActiveSheet = data.SheetNames[0];
 
-        var activeWs = worksheets.FirstOrDefault() ?? doc.Descendants(ssNs + "Worksheet").FirstOrDefault();
+        XElement? activeWs = null;
+        if (!string.IsNullOrWhiteSpace(targetSheet))
+        {
+            activeWs = worksheets.FirstOrDefault(w =>
+                string.Equals(w.Attribute(ssNs + "Name")?.Value, targetSheet, StringComparison.OrdinalIgnoreCase));
+        }
+        activeWs ??= worksheets.FirstOrDefault();
+
+        data.ActiveSheet = activeWs?.Attribute(ssNs + "Name")?.Value ?? data.SheetNames[0];
         if (activeWs == null) return data;
 
         var rawRows = new List<List<string>>();
@@ -329,6 +393,16 @@ public static class ExcelDataService
             var rowVals = new List<string>();
             foreach (var cell in row.Elements(ssNs + "Cell"))
             {
+                var idxAttr = cell.Attribute(ssNs + "Index")?.Value;
+                if (!string.IsNullOrEmpty(idxAttr) && int.TryParse(idxAttr, out int oneBasedIdx) && oneBasedIdx >= 1)
+                {
+                    int targetZeroIdx = Math.Min(oneBasedIdx - 1, 16383);
+                    while (rowVals.Count < targetZeroIdx)
+                    {
+                        rowVals.Add(string.Empty);
+                    }
+                }
+
                 string text = cell.Element(ssNs + "Data")?.Value ?? string.Empty;
                 rowVals.Add(text.Trim());
             }
@@ -386,17 +460,24 @@ public static class ExcelDataService
         var hintRow = colList.Select(c =>
         {
             string req = c.IsRequired ? "Required" : "Optional";
-            return $"[{c.DataType.ToUpperInvariant()}] {req}";
+            string safeType = string.IsNullOrWhiteSpace(c.DataType) ? "TEXT" : c.DataType.Trim().ToUpperInvariant();
+            return $"[{safeType}] {req}";
         }).ToList();
 
         var rows = new List<List<string>> { hintRow };
 
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
-        if (ext is ".csv")
+        if (ext is ".csv" or ".tsv")
         {
+            char delim = ext == ".tsv" ? '\t' : ',';
+            string dir = Path.GetDirectoryName(filePath) ?? string.Empty;
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
             var sb = new StringBuilder();
-            sb.AppendLine(string.Join(",", headers.Select(EscapeCsv)));
-            sb.AppendLine(string.Join(",", hintRow.Select(EscapeCsv)));
+            sb.AppendLine(string.Join(delim, headers.Select(h => EscapeDelimited(h, delim))));
+            sb.AppendLine(string.Join(delim, hintRow.Select(h => EscapeDelimited(h, delim))));
             File.WriteAllText(filePath, sb.ToString(), Encoding.UTF8);
         }
         else
@@ -428,9 +509,8 @@ public static class ExcelDataService
             File.Delete(filePath);
         }
 
-        string cleanSheetName = string.IsNullOrWhiteSpace(sheetName) ? "Sheet1" : Regex.Replace(sheetName, @"[\\/*?:\[\]]", "_");
-        if (cleanSheetName.Length > 31) cleanSheetName = cleanSheetName.Substring(0, 31);
-        string escapedSheetName = System.Security.SecurityElement.Escape(SanitizeXmlText(cleanSheetName)) ?? "Sheet1";
+        string cleanSheetName = SanitizeExcelSheetName(sheetName);
+        string escapedSheetName = System.Security.SecurityElement.Escape(cleanSheetName) ?? "Sheet1";
 
         using var zipStream = new FileStream(filePath, FileMode.Create, FileAccess.Write);
         using var archive = new ZipArchive(zipStream, ZipArchiveMode.Create);
@@ -585,7 +665,7 @@ public static class ExcelDataService
         }
     }
 
-    private static string SanitizeXmlText(string? value)
+    internal static string SanitizeXmlText(string? value)
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
 
@@ -593,7 +673,28 @@ public static class ExcelDataService
         for (int i = 0; i < value.Length; i++)
         {
             char ch = value[i];
-            bool valid = ch == '\t' || ch == '\n' || ch == '\r' || ch >= 0x20;
+            if (char.IsHighSurrogate(ch))
+            {
+                if (i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                {
+                    sb?.Append(ch);
+                    sb?.Append(value[i + 1]);
+                    i++;
+                }
+                else
+                {
+                    sb ??= new StringBuilder(value, 0, i, value.Length);
+                }
+                continue;
+            }
+
+            if (char.IsLowSurrogate(ch))
+            {
+                sb ??= new StringBuilder(value, 0, i, value.Length);
+                continue;
+            }
+
+            bool valid = ch == '\t' || ch == '\n' || ch == '\r' || (ch >= 0x20 && ch != 0xFFFE && ch != 0xFFFF);
             if (!valid)
             {
                 sb ??= new StringBuilder(value, 0, i, value.Length);
@@ -606,70 +707,223 @@ public static class ExcelDataService
         return sb?.ToString() ?? value;
     }
 
-    #region Helper Methods
-
-    private static char DetectCsvDelimiter(string[] lines)
+    private static string SanitizeExcelSheetName(string? sheetName)
     {
-        char[] candidates = { ',', ';', '\t', '|' };
-        var sample = lines.Take(5).ToList();
-
-        char bestDelim = ',';
-        int maxCount = -1;
-
-        foreach (var c in candidates)
+        string sanitized = SanitizeXmlText(sheetName);
+        sanitized = Regex.Replace(sanitized, @"[\\/*?:\[\]]", "_").Trim().Trim('\'').Trim();
+        if (sanitized.Length > 31)
         {
-            int total = sample.Sum(line => line.Count(ch => ch == c));
-            if (total > maxCount)
-            {
-                maxCount = total;
-                bestDelim = c;
-            }
+            int cut = char.IsHighSurrogate(sanitized[30]) ? 30 : 31;
+            sanitized = sanitized[..cut].TrimEnd('\'').Trim();
         }
-
-        return maxCount > 0 ? bestDelim : ',';
+        return string.IsNullOrWhiteSpace(sanitized) ? "Sheet1" : sanitized;
     }
 
-    private static List<string> ParseCsvLine(string line, char delimiter)
+    private static ZipArchiveEntry? FindZipEntry(ZipArchive archive, string path)
     {
-        var result = new List<string>();
-        var current = new StringBuilder();
-        bool inQuotes = false;
+        string normalized = path.Replace('\\', '/').TrimStart('/');
+        return archive.GetEntry(normalized)
+               ?? archive.Entries.FirstOrDefault(e => e.FullName.Replace('\\', '/').Equals(normalized, StringComparison.OrdinalIgnoreCase));
+    }
 
-        for (int i = 0; i < line.Length; i++)
+    private static string NormalizeWorksheetEntryPath(string target)
+    {
+        string clean = target.Replace('\\', '/');
+        if (clean.StartsWith("/", StringComparison.Ordinal))
         {
-            char ch = line[i];
+            return clean.TrimStart('/');
+        }
+        while (clean.StartsWith("../", StringComparison.Ordinal))
+        {
+            clean = clean[3..];
+        }
+        if (clean.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
+        {
+            return clean;
+        }
+        return "xl/" + clean.TrimStart('/');
+    }
 
+    private static string ExtractRichTextExcludingRuby(XElement container)
+    {
+        var sb = new StringBuilder();
+        foreach (var t in container.Descendants(MainNs + "t"))
+        {
+            if (t.Ancestors(MainNs + "rPh").Any()) continue;
+            sb.Append(t.Value);
+        }
+        return sb.ToString();
+    }
+
+    #region Helper Methods
+
+    private static char DetectCsvDelimiter(string content, string filePath)
+    {
+        if (Path.GetExtension(filePath).Equals(".tsv", StringComparison.OrdinalIgnoreCase))
+        {
+            return '\t';
+        }
+
+        char[] candidates = { ',', ';', '\t', '|' };
+        var counts = new int[candidates.Length];
+        bool inQuotes = false;
+        int nonEmptyLines = 0;
+        bool lineHasNonWs = false;
+
+        for (int i = 0; i < content.Length && nonEmptyLines < 5; i++)
+        {
+            char ch = content[i];
             if (ch == '"')
             {
-                if (inQuotes && i + 1 < line.Length && line[i + 1] == '"')
+                if (inQuotes && i + 1 < content.Length && content[i + 1] == '"')
                 {
-                    current.Append('"');
-                    i++; // skip escaped quote
+                    i++;
                 }
                 else
                 {
                     inQuotes = !inQuotes;
                 }
+                lineHasNonWs = true;
             }
-            else if (ch == delimiter && !inQuotes)
+            else if (!inQuotes && (ch == '\r' || ch == '\n'))
             {
-                result.Add(current.ToString().Trim());
-                current.Clear();
+                if (ch == '\r' && i + 1 < content.Length && content[i + 1] == '\n') i++;
+                if (lineHasNonWs)
+                {
+                    nonEmptyLines++;
+                    lineHasNonWs = false;
+                }
             }
             else
             {
-                current.Append(ch);
+                if (!char.IsWhiteSpace(ch)) lineHasNonWs = true;
+                if (!inQuotes)
+                {
+                    for (int c = 0; c < candidates.Length; c++)
+                    {
+                        if (ch == candidates[c]) counts[c]++;
+                    }
+                }
             }
         }
 
-        result.Add(current.ToString().Trim());
-        return result;
+        char bestDelim = ',';
+        int maxCount = 0;
+        for (int c = 0; c < candidates.Length; c++)
+        {
+            if (counts[c] > maxCount)
+            {
+                maxCount = counts[c];
+                bestDelim = candidates[c];
+            }
+        }
+
+        return bestDelim;
     }
 
-    private static string EscapeCsv(string value)
+    private static List<List<string>> ParseCsvRecords(string content, char delimiter)
+    {
+        var records = new List<List<string>>();
+        var row = new List<string>();
+        var current = new StringBuilder();
+        bool inQuotes = false;
+        bool fieldStarted = false;
+        bool wasQuoted = false;
+
+        void CommitField()
+        {
+            string val = wasQuoted ? current.ToString() : current.ToString().Trim();
+            row.Add(val);
+            current.Clear();
+            fieldStarted = false;
+            wasQuoted = false;
+        }
+
+        void CommitRow()
+        {
+            CommitField();
+            records.Add(row);
+            row = new List<string>();
+        }
+
+        for (int i = 0; i < content.Length; i++)
+        {
+            char ch = content[i];
+
+            if (inQuotes)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < content.Length && content[i + 1] == '"')
+                    {
+                        current.Append('"');
+                        i++;
+                    }
+                    else
+                    {
+                        inQuotes = false;
+                    }
+                }
+                else
+                {
+                    current.Append(ch);
+                }
+            }
+            else
+            {
+                if (ch == '"' && !fieldStarted)
+                {
+                    inQuotes = true;
+                    fieldStarted = true;
+                    wasQuoted = true;
+                }
+                else if (ch == delimiter)
+                {
+                    CommitField();
+                }
+                else if (ch == '\r' || ch == '\n')
+                {
+                    if (ch == '\r' && i + 1 < content.Length && content[i + 1] == '\n') i++;
+                    if (row.Count > 0 || current.Length > 0 || wasQuoted)
+                    {
+                        CommitRow();
+                    }
+                }
+                else
+                {
+                    if (!fieldStarted && char.IsWhiteSpace(ch) && current.Length == 0)
+                    {
+                        // Leading whitespace before a potential quoted field; peek if quote follows before delimiter/newline
+                        int look = i;
+                        while (look < content.Length && (content[look] == ' ' || content[look] == '\t') && content[look] != delimiter)
+                        {
+                            look++;
+                        }
+                        if (look < content.Length && content[look] == '"')
+                        {
+                            i = look - 1;
+                            continue;
+                        }
+                    }
+
+                    fieldStarted = true;
+                    current.Append(ch);
+                }
+            }
+        }
+
+        if (row.Count > 0 || current.Length > 0 || wasQuoted)
+        {
+            CommitRow();
+        }
+
+        return records;
+    }
+
+    private static string EscapeDelimited(string value, char delimiter)
     {
         if (string.IsNullOrEmpty(value)) return string.Empty;
-        if (value.Contains(',') || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
+        if (value.Contains(delimiter) || value.Contains('"') || value.Contains('\n') || value.Contains('\r'))
         {
             return $"\"{value.Replace("\"", "\"\"")}\"";
         }
@@ -679,27 +933,29 @@ public static class ExcelDataService
     public static int ParseColumnIndexFromRef(string cellRef)
     {
         if (string.IsNullOrEmpty(cellRef)) return 0;
-        int idx = 0;
+        long idx = 0;
         foreach (char c in cellRef)
         {
-            if (char.IsLetter(c))
+            if (c is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
             {
                 idx = idx * 26 + (char.ToUpperInvariant(c) - 'A' + 1);
+                if (idx > int.MaxValue) return int.MaxValue - 1;
             }
             else break;
         }
-        return Math.Max(0, idx - 1);
+        return (int)Math.Max(0, idx - 1);
     }
 
     public static string IndexToColumnLetter(int colIndex)
     {
-        colIndex++;
+        if (colIndex < 0) return string.Empty;
+        long colNum = (long)colIndex + 1;
         string col = string.Empty;
-        while (colIndex > 0)
+        while (colNum > 0)
         {
-            int rem = (colIndex - 1) % 26;
+            long rem = (colNum - 1) % 26;
             col = (char)('A' + rem) + col;
-            colIndex = (colIndex - 1) / 26;
+            colNum = (colNum - 1) / 26;
         }
         return col;
     }

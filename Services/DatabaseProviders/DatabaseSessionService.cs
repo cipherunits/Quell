@@ -58,15 +58,25 @@ public class DatabaseSessionService
     private readonly Dictionary<string, List<TableMetadata>> _cachedTables = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<TableMetadata>> _cachedRoutines = new(StringComparer.OrdinalIgnoreCase);
 
-    public IReadOnlyList<TableMetadata> GetActiveCachedTables()
+    private OpenDatabaseSession? GetEffectiveActiveSession()
     {
         var active = _activeSession;
+        if (SafeIsOpen(active)) return active;
+        lock (_openSessions)
+        {
+            return _openSessions.Values.FirstOrDefault(SafeIsOpen);
+        }
+    }
+
+    public IReadOnlyList<TableMetadata> GetActiveCachedTables()
+    {
+        var active = GetEffectiveActiveSession();
         if (active == null) return Array.Empty<TableMetadata>();
         lock (_cachedTables)
         {
             if (_cachedTables.TryGetValue(active.Key, out var list))
             {
-                return list;
+                return list.ToList();
             }
         }
         return Array.Empty<TableMetadata>();
@@ -74,13 +84,13 @@ public class DatabaseSessionService
 
     public IReadOnlyList<TableMetadata> GetActiveCachedRoutines()
     {
-        var active = _activeSession;
+        var active = GetEffectiveActiveSession();
         if (active == null) return Array.Empty<TableMetadata>();
         lock (_cachedRoutines)
         {
             if (_cachedRoutines.TryGetValue(active.Key, out var list))
             {
-                return list;
+                return list.ToList();
             }
         }
         return Array.Empty<TableMetadata>();
@@ -88,7 +98,7 @@ public class DatabaseSessionService
 
     private volatile OpenDatabaseSession? _activeSession;
 
-    public OpenDatabaseSession? ActiveSession => _activeSession;
+    public OpenDatabaseSession? ActiveSession => SafeIsOpen(_activeSession) ? _activeSession : GetEffectiveActiveSession();
 
     private static bool SafeIsOpen([NotNullWhen(true)] OpenDatabaseSession? session)
     {
@@ -103,10 +113,12 @@ public class DatabaseSessionService
         }
     }
 
-    public bool IsConnected => SafeIsOpen(_activeSession);
-    public DatabaseConnectionConfig? ActiveConfig => _activeSession?.Config;
-    public IDatabaseProvider? ActiveProvider => _activeSession?.Provider;
-    public string? ServerVersion => _activeSession?.ServerVersion;
+    public bool IsConnected => GetEffectiveActiveSession() != null;
+    public DatabaseConnectionConfig? ActiveConfig => ActiveSession?.Config;
+    public IDatabaseProvider? ActiveProvider => ActiveSession?.Provider;
+    public string? ServerVersion => ActiveSession?.ServerVersion;
+
+    public event Action<string>? TablesCached;
 
     public IReadOnlyList<OpenDatabaseSession> OpenSessions
     {
@@ -240,12 +252,21 @@ public class DatabaseSessionService
 
         if (changed && activated != null)
         {
+            List<TableMetadata>? cachedSnapshot = null;
             lock (_cachedTables)
             {
                 if (_cachedTables.TryGetValue(activated.Key, out var cached))
                 {
-                    SqlKeywordsService.Instance.UpdateActiveTables(activated.Config.Database, cached);
+                    cachedSnapshot = cached.ToList();
                 }
+            }
+            if (cachedSnapshot != null)
+            {
+                SqlKeywordsService.Instance.UpdateActiveTables(activated.Config.Database, cachedSnapshot);
+            }
+            else
+            {
+                SqlKeywordsService.Instance.ClearActiveTables();
             }
             NotifyConnectionChanged();
             return true;
@@ -270,6 +291,7 @@ public class DatabaseSessionService
                     {
                         _activeSession = existing;
                         shouldNotify = true;
+                        SyncActiveTablesForSession(existing);
                     }
                     return new ConnectionTestResult
                     {
@@ -308,6 +330,8 @@ public class DatabaseSessionService
                 _openSessions[key] = session;
                 _activeSession = session;
             }
+
+            SyncActiveTablesForSession(session);
 
             if (replacedSession != null)
             {
@@ -407,6 +431,8 @@ public class DatabaseSessionService
                 _cachedRoutines.Remove(sessionKey);
             }
 
+            SyncActiveTablesForSession(_activeSession);
+
             if (sessionToClose != null)
             {
                 bool hadDryRun = sessionToClose.ActiveDryRunTransaction != null;
@@ -448,6 +474,8 @@ public class DatabaseSessionService
             {
                 _cachedRoutines.Clear();
             }
+
+            SqlKeywordsService.Instance.ClearActiveTables();
 
             foreach (var s in sessions)
             {
@@ -570,9 +598,7 @@ public class DatabaseSessionService
                 }
             }
 
-            // Try fast metadata-only approximate row counts (best-effort, zero full table scans)
-            await TryPopulateRowCountsAsync(session, list, cancellationToken).ConfigureAwait(false);
-
+            // Cache tables immediately BEFORE row-count query so IntelliSense has tables right away
             lock (_cachedTables)
             {
                 _cachedTables[session.Key] = list;
@@ -582,6 +608,15 @@ public class DatabaseSessionService
             {
                 SqlKeywordsService.Instance.UpdateActiveTables(session.Config.Database, list);
             }
+
+            try
+            {
+                TablesCached?.Invoke(session.Key);
+            }
+            catch { }
+
+            // Try fast metadata-only approximate row counts (best-effort, zero full table scans)
+            await TryPopulateRowCountsAsync(session, list, cancellationToken).ConfigureAwait(false);
 
             return list;
         }
@@ -751,6 +786,19 @@ public class DatabaseSessionService
             if (res.Success)
             {
                 activeSession.Config = activeSession.Config with { Database = databaseName };
+                lock (_cachedTables)
+                {
+                    _cachedTables.Remove(activeSession.Key);
+                }
+                lock (_cachedRoutines)
+                {
+                    _cachedRoutines.Remove(activeSession.Key);
+                }
+                DatabaseMetadataService.Instance.InvalidateSession(activeSession.Key);
+                if (_activeSession?.Key == activeSession.Key)
+                {
+                    SqlKeywordsService.Instance.ClearActiveTables();
+                }
                 NotifyConnectionChanged();
                 return true;
             }
@@ -824,18 +872,78 @@ public class DatabaseSessionService
         }
     }
 
-    private static (string? Schema, string Table) ParseTableName(string tableName)
+    private void HandleInlineUseDatabaseChange(OpenDatabaseSession session, string sql)
     {
-        string clean = tableName.Trim().Trim('[', ']', '"', '`');
-        int dotIdx = clean.IndexOf('.');
-        if (dotIdx > 0 && dotIdx < clean.Length - 1)
+        if (session.Config.DatabaseType is not (DatabaseType.MSSQL or DatabaseType.MySQL)) return;
+
+        try
         {
-            string schema = clean.Substring(0, dotIdx).Trim('[', ']', '"', '`');
-            string table = clean.Substring(dotIdx + 1).Trim('[', ']', '"', '`');
-            return (string.IsNullOrWhiteSpace(schema) ? null : schema, table);
+            string masked = SqlIntelliSenseContext.MaskCommentsAndStrings(sql);
+            var matches = System.Text.RegularExpressions.Regex.Matches(
+                masked,
+                @"\bUSE\s+(?:\[([^\]]+)\]|""([^""]+)""|`([^`]+)`|([A-Za-z_][A-Za-z0-9_$#-]*))",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (matches.Count == 0) return;
+
+            var last = matches[^1];
+            string newDb = last.Groups[1].Success ? last.Groups[1].Value
+                : last.Groups[2].Success ? last.Groups[2].Value
+                : last.Groups[3].Success ? last.Groups[3].Value
+                : last.Groups[4].Value;
+
+            if (string.IsNullOrWhiteSpace(newDb) ||
+                string.Equals(newDb, session.Config.Database, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            session.Config = session.Config with { Database = newDb };
+            lock (_cachedTables)
+            {
+                _cachedTables.Remove(session.Key);
+            }
+            lock (_cachedRoutines)
+            {
+                _cachedRoutines.Remove(session.Key);
+            }
+            DatabaseMetadataService.Instance.InvalidateSession(session.Key);
+            if (_activeSession?.Key == session.Key)
+            {
+                SqlKeywordsService.Instance.ClearActiveTables();
+            }
         }
-        return (null, clean);
+        catch { }
     }
+
+    private void SyncActiveTablesForSession(OpenDatabaseSession? session)
+    {
+        if (session == null)
+        {
+            SqlKeywordsService.Instance.ClearActiveTables();
+            return;
+        }
+
+        List<TableMetadata>? cachedSnapshot = null;
+        lock (_cachedTables)
+        {
+            if (_cachedTables.TryGetValue(session.Key, out var cached))
+            {
+                cachedSnapshot = cached.ToList();
+            }
+        }
+
+        if (cachedSnapshot != null)
+        {
+            SqlKeywordsService.Instance.UpdateActiveTables(session.Config.Database, cachedSnapshot);
+        }
+        else
+        {
+            SqlKeywordsService.Instance.ClearActiveTables();
+        }
+    }
+
+    private static (string? Schema, string Table) ParseTableName(string tableName)
+        => DatabaseMetadataService.ParseTableName(tableName);
 
     private static string EscapeSqlLiteral(string value) => value.Replace("'", "''");
 
@@ -1549,7 +1657,12 @@ public class DatabaseSessionService
                 };
             }
 
-            return await ExecuteCommandInternalAsync(session, sql, null, cancellationToken).ConfigureAwait(false);
+            var result = await ExecuteCommandInternalAsync(session, sql, null, cancellationToken).ConfigureAwait(false);
+            if (result.Success)
+            {
+                HandleInlineUseDatabaseChange(session, sql);
+            }
+            return result;
         }
         catch (OperationCanceledException)
         {

@@ -17,6 +17,15 @@ public sealed class DatabaseMetadataService
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, TableSchemaDetail>> _tableCache =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, TableSchemaDetail>> _intellisenseColumnsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ConcurrentDictionary<string, bool> _preloadedColumnSessions =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    private readonly ConcurrentDictionary<string, byte> _inFlightColumnPreloads =
+        new(StringComparer.OrdinalIgnoreCase);
+
     private readonly ConcurrentDictionary<string, List<TableMetadata>> _tablesListCache =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -25,6 +34,8 @@ public sealed class DatabaseMetadataService
 
     private readonly ConcurrentDictionary<string, List<string>> _databasesCache =
         new(StringComparer.OrdinalIgnoreCase);
+
+    public event Action<string>? IntelliSenseColumnsLoaded;
 
     private DatabaseMetadataService()
     {
@@ -59,6 +70,13 @@ public sealed class DatabaseMetadataService
             sessionTables.TryRemove(NormalizeCacheKey(schema, cleanTable), out _);
             sessionTables.TryRemove(cleanTable, out _);
         }
+
+        if (_intellisenseColumnsCache.TryGetValue(resolvedKey, out var isTables))
+        {
+            var (schema, cleanTable) = ParseTableName(tableName);
+            isTables.TryRemove(NormalizeCacheKey(schema, cleanTable), out _);
+            isTables.TryRemove(cleanTable, out _);
+        }
     }
 
     public void InvalidateSession(string? sessionKey = null)
@@ -67,6 +85,8 @@ public sealed class DatabaseMetadataService
         if (string.IsNullOrEmpty(resolvedKey)) return;
 
         _tableCache.TryRemove(resolvedKey, out _);
+        _intellisenseColumnsCache.TryRemove(resolvedKey, out _);
+        _preloadedColumnSessions.TryRemove(resolvedKey, out _);
         _tablesListCache.TryRemove(resolvedKey, out _);
         _routinesCache.TryRemove(resolvedKey, out _);
         _databasesCache.TryRemove(resolvedKey, out _);
@@ -75,9 +95,28 @@ public sealed class DatabaseMetadataService
     public void ClearAllCaches()
     {
         _tableCache.Clear();
+        _intellisenseColumnsCache.Clear();
+        _preloadedColumnSessions.Clear();
+        _inFlightColumnPreloads.Clear();
         _tablesListCache.Clear();
         _routinesCache.Clear();
         _databasesCache.Clear();
+    }
+
+    public IReadOnlyList<TableMetadata> TryGetCachedTables(string? sessionKey = null)
+    {
+        string? cacheKey = ResolveCacheSessionKey(sessionKey);
+        if (!string.IsNullOrEmpty(cacheKey) && _tablesListCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached.ToList();
+        }
+        return Array.Empty<TableMetadata>();
+    }
+
+    public bool HasPreloadedIntelliSenseColumns(string? sessionKey = null)
+    {
+        string? cacheKey = ResolveCacheSessionKey(sessionKey);
+        return !string.IsNullOrEmpty(cacheKey) && _preloadedColumnSessions.ContainsKey(cacheKey);
     }
 
     public async Task<List<TableMetadata>> GetTablesAsync(
@@ -152,6 +191,415 @@ public sealed class DatabaseMetadataService
         return dbs;
     }
 
+    public TableSchemaDetail? TryGetCachedTableSchema(string tableName, string? sessionKey = null)
+    {
+        return LookupCachedSchemaInMap(_tableCache, tableName, sessionKey);
+    }
+
+    /// <summary>
+    /// Fast IntelliSense lookup: checks full table schema cache first (includes FK/PK/Index metadata),
+    /// then falls back to the lightweight bulk-preloaded column cache so columns appear instantaneously.
+    /// </summary>
+    public TableSchemaDetail? TryGetCachedIntelliSenseSchema(string tableName, string? sessionKey = null)
+    {
+        return LookupCachedSchemaInMap(_tableCache, tableName, sessionKey)
+            ?? LookupCachedSchemaInMap(_intellisenseColumnsCache, tableName, sessionKey);
+    }
+
+    private static TableSchemaDetail? LookupCachedSchemaInMap(
+        ConcurrentDictionary<string, ConcurrentDictionary<string, TableSchemaDetail>> cacheMap,
+        string tableName,
+        string? sessionKey)
+    {
+        if (string.IsNullOrWhiteSpace(tableName)) return null;
+
+        var (schema, cleanTable) = ParseTableName(tableName);
+        if (string.IsNullOrWhiteSpace(cleanTable)) return null;
+
+        string? cacheKey = ResolveCacheSessionKey(sessionKey);
+        if (string.IsNullOrEmpty(cacheKey) || !cacheMap.TryGetValue(cacheKey, out var sessionTables))
+        {
+            return null;
+        }
+
+        string tableCacheKey = NormalizeCacheKey(schema, cleanTable);
+        if (sessionTables.TryGetValue(tableCacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        if (string.IsNullOrWhiteSpace(schema))
+        {
+            if (sessionTables.TryGetValue(cleanTable, out cached))
+            {
+                return cached;
+            }
+            return sessionTables.Values.FirstOrDefault(s =>
+                s.TableName.Equals(cleanTable, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Ensures both the table list and bulk column metadata are warmed for instant IntelliSense on the given session.
+    /// Safe to invoke concurrently; deduplicated per session.
+    /// </summary>
+    public async Task WarmSessionForIntelliSenseAsync(
+        string? sessionKey = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            string? resolvedKey = ResolveCacheSessionKey(sessionKey);
+            if (string.IsNullOrEmpty(resolvedKey)) return;
+
+            var cachedTables = DatabaseSessionService.Instance.GetActiveCachedTables();
+            if (cachedTables.Count == 0 || DatabaseSessionService.Instance.ActiveSession?.Key != resolvedKey)
+            {
+                await GetTablesAsync(resolvedKey, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+            }
+
+            await PreloadIntelliSenseColumnsAsync(resolvedKey, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseMetadataService] WarmSessionForIntelliSenseAsync error: {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Loads column names, data types, and primary-key flags for all tables in the active database
+    /// in a single round-trip (MSSQL/PostgreSQL/MySQL) or fast local scan (SQLite) for instant IntelliSense.
+    /// Does not overwrite the full _tableCache used by ER diagrams and FK inspectors.
+    /// </summary>
+    public async Task<int> PreloadIntelliSenseColumnsAsync(
+        string? sessionKey = null,
+        bool forceRefresh = false,
+        CancellationToken cancellationToken = default)
+    {
+        string? cacheKey = ResolveCacheSessionKey(sessionKey);
+        if (string.IsNullOrEmpty(cacheKey)) return 0;
+
+        if (!forceRefresh && _preloadedColumnSessions.ContainsKey(cacheKey))
+        {
+            return _intellisenseColumnsCache.TryGetValue(cacheKey, out var existing)
+                ? existing.Values.Distinct().Count()
+                : 0;
+        }
+
+        if (!_inFlightColumnPreloads.TryAdd(cacheKey, 1))
+        {
+            return 0;
+        }
+
+        try
+        {
+            var (succeeded, groupedSchemas) = await DatabaseSessionService.Instance.ExecuteWithSessionAsync<(bool Succeeded, List<TableSchemaDetail> Schemas)>(
+                cacheKey,
+                async (session, ct) =>
+                {
+                    var list = await ExtractAllColumnsBulkAsync(session, ct).ConfigureAwait(false);
+                    return (true, list);
+                },
+                fallback: (false, new List<TableSchemaDetail>()),
+                cancellationToken).ConfigureAwait(false);
+
+            if (succeeded)
+            {
+                if (groupedSchemas.Count > 0)
+                {
+                    var map = _intellisenseColumnsCache.GetOrAdd(
+                        cacheKey,
+                        _ => new ConcurrentDictionary<string, TableSchemaDetail>(StringComparer.OrdinalIgnoreCase));
+
+                    foreach (var detail in groupedSchemas)
+                    {
+                        map[detail.FullName] = detail;
+                        map[NormalizeCacheKey(detail.SchemaName, detail.TableName)] = detail;
+                        // Only store bare name if no default-schema entry already occupies it
+                        if (detail.SchemaName.Equals("dbo", StringComparison.OrdinalIgnoreCase) ||
+                            detail.SchemaName.Equals("public", StringComparison.OrdinalIgnoreCase) ||
+                            detail.SchemaName.Equals("main", StringComparison.OrdinalIgnoreCase) ||
+                            !map.ContainsKey(detail.TableName))
+                        {
+                            map[detail.TableName] = detail;
+                        }
+                    }
+                }
+
+                _preloadedColumnSessions[cacheKey] = true;
+                if (groupedSchemas.Count > 0)
+                {
+                    try
+                    {
+                        IntelliSenseColumnsLoaded?.Invoke(cacheKey);
+                    }
+                    catch { }
+                }
+            }
+
+            return groupedSchemas.Count;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseMetadataService] PreloadIntelliSenseColumnsAsync error: {ex.Message}");
+            return 0;
+        }
+        finally
+        {
+            _inFlightColumnPreloads.TryRemove(cacheKey, out _);
+        }
+    }
+
+    private static async Task<List<TableSchemaDetail>> ExtractAllColumnsBulkAsync(
+        OpenDatabaseSession session,
+        CancellationToken cancellationToken)
+    {
+        var dbType = session.Config.DatabaseType;
+        var grouped = new Dictionary<(string Schema, string Table), (List<ColumnMetadata> Columns, List<string> Pks)>();
+        var keyComparer = new SchemaTableKeyComparer();
+        grouped = new Dictionary<(string Schema, string Table), (List<ColumnMetadata> Columns, List<string> Pks)>(keyComparer);
+
+        if (dbType == DatabaseType.SQLite)
+        {
+            var tableNames = new List<string>();
+            using (var tblCmd = session.Connection.CreateCommand())
+            {
+                tblCmd.CommandText = "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name;";
+                if (tblCmd is DbCommand dbTblCmd)
+                {
+                    await using var reader = await dbTblCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        string name = reader.GetString(0);
+                        if (!string.IsNullOrWhiteSpace(name)) tableNames.Add(name);
+                    }
+                }
+            }
+
+            foreach (var tableName in tableNames)
+            {
+                var cols = new List<ColumnMetadata>();
+                var pks = new List<string>();
+                using var colCmd = session.Connection.CreateCommand();
+                colCmd.CommandText = $"PRAGMA table_info('{EscapeSqlLiteral(tableName)}');";
+                if (colCmd is DbCommand dbColCmd)
+                {
+                    await using var reader = await dbColCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    int ord = 1;
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        string colName = reader.GetString(1);
+                        string colType = reader.IsDBNull(2) ? "TEXT" : reader.GetString(2);
+                        if (string.IsNullOrWhiteSpace(colType)) colType = "TEXT";
+                        bool notNull = !reader.IsDBNull(3) && reader.GetInt32(3) != 0;
+                        bool isPk = !reader.IsDBNull(5) && reader.GetInt32(5) > 0;
+                        if (isPk) pks.Add(colName);
+                        cols.Add(new ColumnMetadata
+                        {
+                            Ordinal = ord++,
+                            Name = colName,
+                            DataType = colType,
+                            IsNullable = !notNull && !isPk,
+                            IsPrimaryKey = isPk
+                        });
+                    }
+                }
+                if (cols.Count > 0)
+                {
+                    grouped[("main", tableName)] = (cols, pks);
+                }
+            }
+        }
+        else
+        {
+            string primarySql = dbType switch
+            {
+                DatabaseType.MSSQL => @"
+                    SELECT
+                        c.TABLE_SCHEMA,
+                        c.TABLE_NAME,
+                        c.COLUMN_NAME,
+                        c.DATA_TYPE,
+                        c.CHARACTER_MAXIMUM_LENGTH,
+                        c.NUMERIC_PRECISION,
+                        c.NUMERIC_SCALE,
+                        CASE WHEN pk.COLUMN_NAME IS NOT NULL THEN 1 ELSE 0 END AS IsPk
+                    FROM INFORMATION_SCHEMA.COLUMNS c
+                    LEFT JOIN (
+                        SELECT DISTINCT kcu.TABLE_SCHEMA, kcu.TABLE_NAME, kcu.COLUMN_NAME
+                        FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc
+                        INNER JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+                            ON tc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+                           AND tc.TABLE_SCHEMA = kcu.TABLE_SCHEMA
+                        WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY'
+                    ) pk
+                        ON pk.TABLE_SCHEMA = c.TABLE_SCHEMA
+                       AND pk.TABLE_NAME = c.TABLE_NAME
+                       AND pk.COLUMN_NAME = c.COLUMN_NAME
+                    ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION;",
+                DatabaseType.PostgreSQL => @"
+                    SELECT
+                        c.table_schema,
+                        c.table_name,
+                        c.column_name,
+                        c.data_type,
+                        c.character_maximum_length,
+                        c.numeric_precision,
+                        c.numeric_scale,
+                        CASE WHEN pk.column_name IS NOT NULL THEN 1 ELSE 0 END AS IsPk
+                    FROM information_schema.columns c
+                    LEFT JOIN (
+                        SELECT DISTINCT kcu.table_schema, kcu.table_name, kcu.column_name
+                        FROM information_schema.table_constraints tc
+                        INNER JOIN information_schema.key_column_usage kcu
+                            ON tc.constraint_name = kcu.constraint_name
+                           AND tc.table_schema = kcu.table_schema
+                        WHERE tc.constraint_type = 'PRIMARY KEY'
+                    ) pk
+                        ON pk.table_schema = c.table_schema
+                       AND pk.table_name = c.table_name
+                       AND pk.column_name = c.column_name
+                    WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
+                    ORDER BY c.table_schema, c.table_name, c.ordinal_position;",
+                DatabaseType.MySQL => @"
+                    SELECT
+                        TABLE_SCHEMA,
+                        TABLE_NAME,
+                        COLUMN_NAME,
+                        DATA_TYPE,
+                        CHARACTER_MAXIMUM_LENGTH,
+                        NUMERIC_PRECISION,
+                        NUMERIC_SCALE,
+                        CASE WHEN COLUMN_KEY = 'PRI' THEN 1 ELSE 0 END AS IsPk
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE()
+                    ORDER BY TABLE_NAME, ORDINAL_POSITION;",
+                _ => string.Empty
+            };
+
+            string fallbackSql = dbType switch
+            {
+                DatabaseType.MSSQL => @"
+                    SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, DATA_TYPE, CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE, 0
+                    FROM INFORMATION_SCHEMA.COLUMNS
+                    ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION;",
+                DatabaseType.PostgreSQL => @"
+                    SELECT table_schema, table_name, column_name, data_type, character_maximum_length, numeric_precision, numeric_scale, 0
+                    FROM information_schema.columns
+                    WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+                    ORDER BY table_schema, table_name, ordinal_position;",
+                _ => string.Empty
+            };
+
+            async Task ReadBulkAsync(string sql)
+            {
+                if (string.IsNullOrEmpty(sql)) return;
+                using var cmd = session.Connection.CreateCommand();
+                cmd.CommandText = sql;
+                cmd.CommandTimeout = 10;
+                if (cmd is DbCommand dbCmd)
+                {
+                    await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        string sch = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+                        string tbl = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+                        string col = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                        if (string.IsNullOrWhiteSpace(tbl) || string.IsNullOrWhiteSpace(col)) continue;
+
+                        string dt = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
+                        int? maxLen = reader.IsDBNull(4) ? null : SafeConvertInt(reader.GetValue(4));
+                        int? numPrec = reader.IsDBNull(5) ? null : SafeConvertInt(reader.GetValue(5));
+                        int? numScale = reader.IsDBNull(6) ? null : SafeConvertInt(reader.GetValue(6));
+                        bool isPk = !reader.IsDBNull(7) && Convert.ToInt32(reader.GetValue(7)) != 0;
+
+                        var key = (sch, tbl);
+                        if (!grouped.TryGetValue(key, out var entry))
+                        {
+                            entry = (new List<ColumnMetadata>(), new List<string>());
+                            grouped[key] = entry;
+                        }
+
+                        if (isPk && !entry.Pks.Contains(col, StringComparer.OrdinalIgnoreCase))
+                        {
+                            entry.Pks.Add(col);
+                        }
+
+                        entry.Columns.Add(new ColumnMetadata
+                        {
+                            Ordinal = entry.Columns.Count + 1,
+                            Name = col,
+                            DataType = dt,
+                            MaxLength = maxLen,
+                            NumericPrecision = numPrec,
+                            NumericScale = numScale,
+                            IsPrimaryKey = isPk
+                        });
+                    }
+                }
+            }
+
+            try
+            {
+                await ReadBulkAsync(primarySql).ConfigureAwait(false);
+            }
+            catch
+            {
+                grouped.Clear();
+                if (!string.IsNullOrEmpty(fallbackSql))
+                {
+                    await ReadBulkAsync(fallbackSql).ConfigureAwait(false);
+                }
+            }
+        }
+
+        var results = new List<TableSchemaDetail>(grouped.Count);
+        foreach (var kvp in grouped)
+        {
+            if (kvp.Value.Columns.Count == 0) continue;
+            results.Add(new TableSchemaDetail(
+                kvp.Key.Schema,
+                kvp.Key.Table,
+                "TABLE",
+                dbType,
+                kvp.Value.Columns,
+                kvp.Value.Pks,
+                Array.Empty<ForeignKeyRelation>()));
+        }
+
+        return results;
+    }
+
+    private static int? SafeConvertInt(object? val)
+    {
+        if (val == null || val == DBNull.Value) return null;
+        try
+        {
+            long n = Convert.ToInt64(val);
+            if (n > int.MaxValue) return int.MaxValue;
+            if (n < int.MinValue) return int.MinValue;
+            return (int)n;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private sealed class SchemaTableKeyComparer : IEqualityComparer<(string Schema, string Table)>
+    {
+        public bool Equals((string Schema, string Table) x, (string Schema, string Table) y)
+            => string.Equals(x.Schema, y.Schema, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(x.Table, y.Table, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Schema, string Table) obj)
+            => HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Schema ?? string.Empty),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Table ?? string.Empty));
+    }
+
     public async Task<TableSchemaDetail?> GetTableSchemaAsync(
         string tableName,
         string? sessionKey = null,
@@ -170,7 +618,7 @@ public sealed class DatabaseMetadataService
             _tableCache.TryGetValue(cacheKey, out var sessionTables))
         {
             if (sessionTables.TryGetValue(tableCacheKey, out var cached) ||
-                sessionTables.TryGetValue(cleanTable, out cached))
+                (string.IsNullOrWhiteSpace(schema) && sessionTables.TryGetValue(cleanTable, out cached)))
             {
                 return cached;
             }
@@ -182,7 +630,7 @@ public sealed class DatabaseMetadataService
             fallback: null,
             cancellationToken).ConfigureAwait(false);
 
-        if (detail != null && !string.IsNullOrEmpty(cacheKey))
+        if (detail != null && detail.Columns.Count > 0 && !string.IsNullOrEmpty(cacheKey))
         {
             var cachedMap = _tableCache.GetOrAdd(cacheKey, _ => new ConcurrentDictionary<string, TableSchemaDetail>(StringComparer.OrdinalIgnoreCase));
             cachedMap[tableCacheKey] = detail;
@@ -261,8 +709,32 @@ public sealed class DatabaseMetadataService
             };
 
             var columns = await ExtractColumnsAsync(session, schema, cleanTable, cancellationToken).ConfigureAwait(false);
-            var pks = await ExtractPrimaryKeysAsync(session, schema, cleanTable, cancellationToken).ConfigureAwait(false);
-            var fks = await ExtractForeignKeysAsync(session, schema, cleanTable, cancellationToken).ConfigureAwait(false);
+            if (columns.Count == 0)
+            {
+                return null;
+            }
+            List<string> pks;
+            try
+            {
+                pks = await ExtractPrimaryKeysAsync(session, schema, cleanTable, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DatabaseMetadataService] ExtractPrimaryKeysAsync warning for '{cleanTable}': {ex.Message}");
+                pks = new List<string>();
+            }
+
+            List<ForeignKeyRelation> fks;
+            try
+            {
+                fks = await ExtractForeignKeysAsync(session, schema, cleanTable, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DatabaseMetadataService] ExtractForeignKeysAsync warning for '{cleanTable}': {ex.Message}");
+                fks = new List<ForeignKeyRelation>();
+            }
+
             var indexes = await ExtractIndexesAsync(session, schema, cleanTable, cancellationToken).ConfigureAwait(false);
 
             var uniqueColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -418,20 +890,24 @@ public sealed class DatabaseMetadataService
                 if (cmd is DbCommand dbCmd)
                 {
                     await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+                    var seenColNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                     {
+                        string colName = reader.GetString(1);
+                        if (!seenColNames.Add(colName)) continue;
+
                         list.Add(new ColumnMetadata
                         {
                             Ordinal = reader.IsDBNull(0) ? list.Count + 1 : Convert.ToInt32(reader.GetValue(0)),
-                            Name = reader.GetString(1),
+                            Name = colName,
                             DataType = reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-                            MaxLength = reader.IsDBNull(3) ? null : Convert.ToInt32(reader.GetValue(3)),
-                            NumericPrecision = reader.IsDBNull(4) ? null : Convert.ToInt32(reader.GetValue(4)),
-                            NumericScale = reader.IsDBNull(5) ? null : Convert.ToInt32(reader.GetValue(5)),
+                            MaxLength = reader.IsDBNull(3) ? null : SafeConvertInt(reader.GetValue(3)),
+                            NumericPrecision = reader.IsDBNull(4) ? null : SafeConvertInt(reader.GetValue(4)),
+                            NumericScale = reader.IsDBNull(5) ? null : SafeConvertInt(reader.GetValue(5)),
                             IsNullable = reader.IsDBNull(6) || Convert.ToBoolean(reader.GetValue(6)),
                             IsIdentity = !reader.IsDBNull(7) && Convert.ToBoolean(reader.GetValue(7)),
-                            DefaultValue = reader.IsDBNull(8) ? null : reader.GetString(8),
-                            Description = reader.IsDBNull(9) ? null : reader.GetString(9)
+                            DefaultValue = reader.IsDBNull(8) ? null : reader.GetValue(8)?.ToString(),
+                            Description = reader.IsDBNull(9) ? null : reader.GetValue(9)?.ToString()
                         });
                     }
                     if (list.Count > 0) return list;
@@ -909,17 +1385,20 @@ public sealed class DatabaseMetadataService
     private static string NormalizeCacheKey(string? schema, string table)
         => string.IsNullOrWhiteSpace(schema) ? table : $"{schema}.{table}";
 
-    private static (string? Schema, string Table) ParseTableName(string tableName)
+    internal static (string? Schema, string Table) ParseTableName(string tableName)
     {
-        string clean = tableName.Trim().Trim('[', ']', '"', '`');
-        int dotIdx = clean.IndexOf('.');
-        if (dotIdx > 0 && dotIdx < clean.Length - 1)
+        var parts = tableName
+            .Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(p => p.Trim().Trim('[', ']', '"', '`'))
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .ToArray();
+
+        if (parts.Length >= 2)
         {
-            string schema = clean.Substring(0, dotIdx).Trim('[', ']', '"', '`');
-            string table = clean.Substring(dotIdx + 1).Trim('[', ']', '"', '`');
-            return (string.IsNullOrWhiteSpace(schema) ? null : schema, table);
+            return (parts[^2], parts[^1]);
         }
-        return (null, clean);
+
+        return (null, parts.Length == 1 ? parts[0] : tableName.Trim().Trim('[', ']', '"', '`'));
     }
 
     private static string EscapeSqlLiteral(string value) => value.Replace("'", "''");

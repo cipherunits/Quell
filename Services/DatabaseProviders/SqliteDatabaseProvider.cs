@@ -21,16 +21,22 @@ public class SqliteDatabaseProvider : IDatabaseProvider
     public bool SupportsWindowsAuth => false;
     public bool SupportsTrustServerCert => false;
 
-    public static string ResolveSource(DatabaseConnectionConfig config)
+    public static string ResolveSource(DatabaseConnectionConfig? config)
     {
-        if (!string.IsNullOrWhiteSpace(config.FilePath) && !string.Equals(config.FilePath, "localhost", StringComparison.OrdinalIgnoreCase))
+        if (config == null) return ":memory:";
+
+        string filePath = config.FilePath?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(filePath) && !string.Equals(filePath, "localhost", StringComparison.OrdinalIgnoreCase))
         {
-            return config.FilePath.Trim();
+            return filePath;
         }
-        if (!string.IsNullOrWhiteSpace(config.Server) && !string.Equals(config.Server, "localhost", StringComparison.OrdinalIgnoreCase))
+
+        string server = config.Server?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(server) && !string.Equals(server, "localhost", StringComparison.OrdinalIgnoreCase))
         {
-            return config.Server.Trim();
+            return server;
         }
+
         return ":memory:";
     }
 
@@ -39,7 +45,7 @@ public class SqliteDatabaseProvider : IDatabaseProvider
         var builder = new SqliteConnectionStringBuilder();
         string source = ResolveSource(config);
         builder.DataSource = source;
-        if (!string.IsNullOrWhiteSpace(config.Password))
+        if (config != null && !string.IsNullOrWhiteSpace(config.Password))
         {
             builder.Password = config.Password;
         }
