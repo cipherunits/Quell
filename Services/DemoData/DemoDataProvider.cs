@@ -40,6 +40,7 @@ public static class DemoDataProvider
         var clean = NormalizeTableName(tableName);
         return clean.Equals("Orders", StringComparison.OrdinalIgnoreCase)
             || clean.Equals("Users", StringComparison.OrdinalIgnoreCase)
+            || clean.Equals("Products", StringComparison.OrdinalIgnoreCase)
             || clean.Equals("Roles", StringComparison.OrdinalIgnoreCase)
             || clean.Equals("Courses", StringComparison.OrdinalIgnoreCase)
             || clean.Equals("Departments", StringComparison.OrdinalIgnoreCase);
@@ -258,9 +259,10 @@ public static class DemoDataProvider
                 }), match);
         }
 
+        string safeTableName = string.IsNullOrWhiteSpace(tableName) ? "SampleTable" : tableName;
         var genRows = new List<QueryResultRow>
         {
-            new() { RowIndex = 1, Id = 1, Name = filterValue ?? "Item 1", Email = $"{tableName.ToLower()}@test", Role = "Active", Status = "Standard", CreatedAt = DateTime.Now.ToString("yyyy-MM-dd") }
+            new() { RowIndex = 1, Id = 1, Name = filterValue ?? "Item 1", Email = $"{safeTableName.ToLowerInvariant()}@test", Role = "Active", Status = "Standard", CreatedAt = DateTime.Now.ToString("yyyy-MM-dd") }
         };
         genRows[0].Values["ID"] = "1";
         genRows[0].Values["NAME"] = filterValue ?? "Item 1";
@@ -268,7 +270,7 @@ public static class DemoDataProvider
         SnapshotOriginalValues(genRows[0]);
 
         return (new DemoTableDataset(
-            tableName,
+            safeTableName,
             new List<string> { "ID", "NAME", "STATUS" },
             genRows,
             new List<string> { "ID" },

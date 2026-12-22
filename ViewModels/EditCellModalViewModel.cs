@@ -337,7 +337,8 @@ public partial class EditCellModalViewModel : ViewModelBase
         if (val == null) return "NULL";
         if (string.Equals(val, "NULL", StringComparison.OrdinalIgnoreCase)) return "NULL";
 
-        if (long.TryParse(val, out _) || double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+        if (long.TryParse(val, out _) ||
+            (double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) && double.IsFinite(d)))
         {
             return val;
         }

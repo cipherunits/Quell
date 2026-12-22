@@ -87,7 +87,14 @@ public sealed class ContextMenuBuilder
         KeyGesture? resolvedGesture = inputGesture;
         if (resolvedGesture == null && !string.IsNullOrWhiteSpace(gesture))
         {
-            resolvedGesture = KeyGesture.Parse(gesture);
+            try
+            {
+                resolvedGesture = KeyGesture.Parse(gesture);
+            }
+            catch
+            {
+                resolvedGesture = null;
+            }
         }
 
         _entries.Add(new ContextMenuItemDescriptor

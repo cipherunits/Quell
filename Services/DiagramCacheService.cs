@@ -67,9 +67,9 @@ public class DiagramCacheService
     /// </summary>
     public void Store(string databaseKey, string databaseTitle, DatabaseType databaseType, IEnumerable<DiagramTableItem> tables)
     {
-        if (string.IsNullOrWhiteSpace(databaseKey)) return;
+        if (string.IsNullOrWhiteSpace(databaseKey) || tables == null) return;
 
-        var tableList = tables.Select(t => t.Clone()).ToList();
+        var tableList = tables.Where(t => t != null).Select(t => t.Clone()).ToList();
         var knownNames = new HashSet<string>(tableList.Select(t => t.TableName), StringComparer.OrdinalIgnoreCase);
 
         var data = new CachedDiagramData
@@ -90,14 +90,20 @@ public class DiagramCacheService
     /// </summary>
     public void UpdateTablePositions(string databaseKey, IEnumerable<DiagramTableItem> tables)
     {
-        if (string.IsNullOrWhiteSpace(databaseKey) || !_cache.TryGetValue(databaseKey, out var cachedData))
+        if (string.IsNullOrWhiteSpace(databaseKey) || tables == null || !_cache.TryGetValue(databaseKey, out var cachedData))
         {
             return;
         }
 
         foreach (var liveTable in tables)
         {
-            var match = cachedData.Tables.FirstOrDefault(t => t.TableName.Equals(liveTable.TableName, StringComparison.OrdinalIgnoreCase));
+            if (liveTable == null) continue;
+            var match = cachedData.Tables.FirstOrDefault(t =>
+                            !string.IsNullOrWhiteSpace(liveTable.FullName) &&
+                            t.FullName.Equals(liveTable.FullName, StringComparison.OrdinalIgnoreCase))
+                        ?? cachedData.Tables.FirstOrDefault(t =>
+                            t.TableName.Equals(liveTable.TableName, StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(t.Schema, liveTable.Schema, StringComparison.OrdinalIgnoreCase));
             if (match != null)
             {
                 match.X = liveTable.X;
@@ -131,18 +137,18 @@ public class DiagramCacheService
     /// </summary>
     public bool IsStale(string databaseKey, IEnumerable<string> currentTableNames)
     {
-        if (!_cache.TryGetValue(databaseKey, out var cached))
+        if (string.IsNullOrWhiteSpace(databaseKey) || currentTableNames == null || !_cache.TryGetValue(databaseKey, out var cached))
         {
             return true;
         }
 
-        var currentList = currentTableNames.ToList();
-        if (currentList.Count != cached.TableCount)
+        var currentSet = new HashSet<string>(currentTableNames.Where(n => !string.IsNullOrWhiteSpace(n)), StringComparer.OrdinalIgnoreCase);
+        if (currentSet.Count != cached.KnownTableNames.Count)
         {
             return true;
         }
 
-        foreach (var name in currentList)
+        foreach (var name in currentSet)
         {
             if (!cached.KnownTableNames.Contains(name))
             {

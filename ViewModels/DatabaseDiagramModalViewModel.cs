@@ -216,9 +216,115 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
     public ObservableCollection<DiagramRelationItem> Relations { get; } = new();
 
     public int TotalTablesCount => AllTables.Count;
-    public int TotalRelationsCount => AllTables.Sum(t => t.OutgoingRelations.Count);
-    public int TablesWithRelationsCount => AllTables.Count(t => t.OutgoingRelations.Count > 0 || t.Columns.Any(c => c.IsForeignKey));
+    public int TotalRelationsCount => Relations.Count > 0 ? Relations.Count : CountDistinctRelations(AllTables);
+    public int TablesWithRelationsCount => GetTablesParticipatingInRelations(AllTables).Count;
     public int TablesWithPkCount => AllTables.Count(t => t.Columns.Any(c => c.IsPrimaryKey));
+
+    private static (string TableName, string ColumnName) ParseQualifiedRef(string rawRef, bool defaultIsColumnIfTwoParts)
+    {
+        string cleaned = (rawRef ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(cleaned)) return (string.Empty, string.Empty);
+
+        var parts = cleaned.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length switch
+        {
+            >= 3 => ($"{parts[^3]}.{parts[^2]}", parts[^1]),
+            2 => defaultIsColumnIfTwoParts ? (parts[0], parts[1]) : ($"{parts[0]}.{parts[1]}", "Id"),
+            1 => (parts[0], string.Empty),
+            _ => (string.Empty, string.Empty)
+        };
+    }
+
+    private static DiagramTableItem? ResolveTargetTable(IEnumerable<DiagramTableItem> candidates, string? targetRef)
+    {
+        if (string.IsNullOrWhiteSpace(targetRef)) return null;
+        string cleaned = targetRef.Trim();
+
+        // 1. Exact FullName match (e.g. "sales.Users")
+        var exactFull = candidates.FirstOrDefault(t => t.FullName.Equals(cleaned, StringComparison.OrdinalIgnoreCase));
+        if (exactFull != null) return exactFull;
+
+        // 2. Exact TableName match (e.g. "Roles")
+        var exactName = candidates.FirstOrDefault(t => t.TableName.Equals(cleaned, StringComparison.OrdinalIgnoreCase));
+        if (exactName != null) return exactName;
+
+        // 3. Fallback: strip schema prefix and match TableName (e.g. "dbo.Roles" -> "Roles")
+        int dotIdx = cleaned.LastIndexOf('.');
+        if (dotIdx >= 0 && dotIdx < cleaned.Length - 1)
+        {
+            string bareName = cleaned[(dotIdx + 1)..].Trim();
+            return candidates.FirstOrDefault(t => t.TableName.Equals(bareName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return null;
+    }
+
+    private static HashSet<DiagramTableItem> GetTablesParticipatingInRelations(IEnumerable<DiagramTableItem> tables)
+    {
+        var list = tables.ToList();
+        var set = new HashSet<DiagramTableItem>();
+
+        foreach (var table in list)
+        {
+            foreach (var col in table.Columns)
+            {
+                if (col.IsForeignKey && !string.IsNullOrWhiteSpace(col.ReferencedTable))
+                {
+                    set.Add(table);
+                    var target = ResolveTargetTable(list, col.ReferencedTable);
+                    if (target != null) set.Add(target);
+                }
+            }
+
+            foreach (var relStr in table.OutgoingRelations)
+            {
+                var parts = relStr.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2)
+                {
+                    set.Add(table);
+                    var (targetTableName, _) = ParseQualifiedRef(parts[1], defaultIsColumnIfTwoParts: true);
+                    var target = ResolveTargetTable(list, targetTableName);
+                    if (target != null) set.Add(target);
+                }
+            }
+        }
+
+        return set;
+    }
+
+    private static int CountDistinctRelations(IEnumerable<DiagramTableItem> tables)
+    {
+        var list = tables.ToList();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var table in list)
+        {
+            foreach (var col in table.Columns)
+            {
+                if (col.IsForeignKey && !string.IsNullOrWhiteSpace(col.ReferencedTable))
+                {
+                    var target = ResolveTargetTable(list, col.ReferencedTable);
+                    string targetKey = target?.FullName ?? col.ReferencedTable.Trim();
+                    seen.Add($"{table.FullName}|{col.ColumnName}|{targetKey}");
+                }
+            }
+
+            foreach (var relStr in table.OutgoingRelations)
+            {
+                var parts = relStr.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 2)
+                {
+                    var (_, srcCol) = ParseQualifiedRef(parts[0], defaultIsColumnIfTwoParts: true);
+                    var (targetRef, _) = ParseQualifiedRef(parts[1], defaultIsColumnIfTwoParts: true);
+                    var target = ResolveTargetTable(list, targetRef);
+                    string targetKey = target?.FullName ?? targetRef;
+                    seen.Add($"{table.FullName}|{srcCol}|{targetKey}");
+                }
+            }
+        }
+
+        return seen.Count;
+    }
 
     public Func<string, Task>? OpenTableDataCallback { get; set; }
     public Action<string>? GenerateDdlCallback { get; set; }
@@ -378,7 +484,18 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
         // Parent tables (referenced by others, 0 outgoing foreign keys) -> Layer 0
         // Dependent tables -> 1 + Max(parent layers)
         var layers = new Dictionary<DiagramTableItem, int>();
-        var tableByName = tableList.ToDictionary(t => t.TableName, StringComparer.OrdinalIgnoreCase);
+        var tableByName = new Dictionary<string, DiagramTableItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (var t in tableList)
+        {
+            if (!string.IsNullOrWhiteSpace(t.TableName) && !tableByName.ContainsKey(t.TableName))
+            {
+                tableByName[t.TableName] = t;
+            }
+            if (!string.IsNullOrWhiteSpace(t.FullName) && !tableByName.ContainsKey(t.FullName))
+            {
+                tableByName[t.FullName] = t;
+            }
+        }
 
         List<DiagramTableItem> GetParents(DiagramTableItem t)
         {
@@ -396,10 +513,11 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
                 var parts = relStr.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length == 2)
                 {
-                    var tgtName = parts[1].Trim().Split('.')[0].Trim();
-                    if (tableByName.TryGetValue(tgtName, out var parent) && parent != t)
+                    var (tgtName, _) = ParseQualifiedRef(parts[1], defaultIsColumnIfTwoParts: true);
+                    var parent = ResolveTargetTable(tableList, tgtName);
+                    if (parent != null && parent != t && !parents.Contains(parent))
                     {
-                        if (!parents.Contains(parent)) parents.Add(parent);
+                        parents.Add(parent);
                     }
                 }
             }
@@ -569,9 +687,13 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
         FilteredTables.Clear();
         var filter = SearchFilter?.Trim();
 
+        var relatedTables = FilterMode == "Relations"
+            ? GetTablesParticipatingInRelations(AllTables)
+            : null;
+
         foreach (var table in AllTables)
         {
-            if (FilterMode == "Relations" && table.OutgoingRelations.Count == 0 && !table.Columns.Any(c => c.IsForeignKey))
+            if (relatedTables != null && !relatedTables.Contains(table))
             {
                 continue;
             }
@@ -608,7 +730,7 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
             {
                 if (col.IsForeignKey && !string.IsNullOrWhiteSpace(col.ReferencedTable))
                 {
-                    var target = FilteredTables.FirstOrDefault(t => t.TableName.Equals(col.ReferencedTable, StringComparison.OrdinalIgnoreCase));
+                    var target = ResolveTargetTable(FilteredTables, col.ReferencedTable);
                     if (target != null)
                     {
                         var rel = new DiagramRelationItem
@@ -630,31 +752,28 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
                 var parts = relStr.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length == 2)
                 {
-                    var srcParts = parts[0].Trim().Split('.');
-                    var tgtParts = parts[1].Trim().Split('.');
-                    string targetTableName = tgtParts[0].Trim();
-                    string targetColName = tgtParts.Length > 1 ? tgtParts[1].Trim() : "Id";
-                    string srcColName = srcParts.Length > 1 ? srcParts[1].Trim() : "";
+                    var (_, srcColName) = ParseQualifiedRef(parts[0], defaultIsColumnIfTwoParts: true);
+                    var (targetTableName, targetColName) = ParseQualifiedRef(parts[1], defaultIsColumnIfTwoParts: true);
+                    if (string.IsNullOrWhiteSpace(targetColName)) targetColName = "Id";
+
+                    var target = ResolveTargetTable(FilteredTables, targetTableName);
+                    if (target == null) continue;
 
                     bool alreadyAdded = Relations.Any(r =>
                         r.SourceTable == table &&
-                        r.TargetTable.TableName.Equals(targetTableName, StringComparison.OrdinalIgnoreCase) &&
+                        r.TargetTable == target &&
                         (string.IsNullOrEmpty(srcColName) || r.SourceColumn.Equals(srcColName, StringComparison.OrdinalIgnoreCase)));
 
                     if (!alreadyAdded)
                     {
-                        var target = FilteredTables.FirstOrDefault(t => t.TableName.Equals(targetTableName, StringComparison.OrdinalIgnoreCase));
-                        if (target != null)
+                        Relations.Add(new DiagramRelationItem
                         {
-                            Relations.Add(new DiagramRelationItem
-                            {
-                                SourceTable = table,
-                                TargetTable = target,
-                                SourceColumn = srcColName,
-                                TargetColumn = targetColName,
-                                RelationText = $"{table.TableName}.{srcColName} → {target.TableName}.{targetColName}"
-                            });
-                        }
+                            SourceTable = table,
+                            TargetTable = target,
+                            SourceColumn = srcColName,
+                            TargetColumn = targetColName,
+                            RelationText = $"{table.TableName}.{srcColName} → {target.TableName}.{targetColName}"
+                        });
                     }
                 }
             }
@@ -773,9 +892,12 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
         CacheStatusBadge = "Cached";
 
         AllTables.Clear();
-        foreach (var t in tables)
+        if (tables != null)
         {
-            AllTables.Add(t);
+            foreach (var t in tables)
+            {
+                if (t != null) AllTables.Add(t);
+            }
         }
 
         ApplyFilter();
@@ -807,9 +929,12 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
         CacheStatusBadge = "Live";
 
         AllTables.Clear();
-        foreach (var t in tables)
+        if (tables != null)
         {
-            AllTables.Add(t);
+            foreach (var t in tables)
+            {
+                if (t != null) AllTables.Add(t);
+            }
         }
 
         ApplyFilter();
@@ -817,36 +942,42 @@ public partial class DatabaseDiagramModalViewModel : ViewModelBase
         IsLoading = false;
     }
 
-    [RelayCommand]
-    public async Task CopyMermaidDiagramAsync()
+    public string BuildMermaidDiagram()
     {
         var sb = new StringBuilder();
         sb.AppendLine("erDiagram");
 
+        static string SanitizeEntity(string name) =>
+            string.IsNullOrWhiteSpace(name)
+                ? "Entity"
+                : name.Trim().Replace(" ", "_").Replace(".", "_").Replace("-", "_");
+
         foreach (var table in AllTables)
         {
-            sb.AppendLine($"    {table.TableName} {{");
+            string entity = SanitizeEntity(table.TableName);
+            sb.AppendLine($"    {entity} {{");
             foreach (var col in table.Columns)
             {
                 string keyType = col.IsPrimaryKey ? "PK" : (col.IsForeignKey ? "FK" : "");
-                string cleanType = col.DataType.Replace(" ", "_").Replace("(", "_").Replace(")", "_");
+                string cleanType = (col.DataType ?? string.Empty).Replace(" ", "_").Replace("(", "_").Replace(")", "_").Replace(",", "_");
                 if (string.IsNullOrEmpty(cleanType)) cleanType = "string";
-                sb.AppendLine($"        {cleanType} {col.ColumnName} {keyType}".TrimEnd());
+                sb.AppendLine($"        {cleanType} {SanitizeEntity(col.ColumnName)} {keyType}".TrimEnd());
             }
             sb.AppendLine("    }");
-
-            foreach (var rel in table.OutgoingRelations)
-            {
-                var parts = rel.Split(new[] { "->" }, StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length == 2)
-                {
-                    string target = parts[1].Trim().Split(' ')[0];
-                    sb.AppendLine($"    {table.TableName} }}o--|| {target} : references");
-                }
-            }
         }
 
-        string mermaid = sb.ToString();
+        foreach (var rel in Relations)
+        {
+            sb.AppendLine($"    {SanitizeEntity(rel.SourceTable.TableName)} }}o--|| {SanitizeEntity(rel.TargetTable.TableName)} : references");
+        }
+
+        return sb.ToString();
+    }
+
+    [RelayCommand]
+    public async Task CopyMermaidDiagramAsync()
+    {
+        string mermaid = BuildMermaidDiagram();
 
         try
         {

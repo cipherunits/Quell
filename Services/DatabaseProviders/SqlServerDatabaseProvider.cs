@@ -23,15 +23,20 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
 
     public string BuildConnectionString(DatabaseConnectionConfig config)
     {
+        if (config == null) return string.Empty;
         var builder = new SqlConnectionStringBuilder();
 
         string server = string.IsNullOrWhiteSpace(config.Server) ? "localhost" : config.Server.Trim();
         int port = config.Port > 0 ? config.Port : 1433;
-        if (server.Contains(':'))
+        int colonIdx = server.IndexOf(':');
+        if (colonIdx > 0 && colonIdx == server.LastIndexOf(':'))
         {
             var parts = server.Split(':');
-            server = parts[0];
-            if (int.TryParse(parts[1], out int p)) port = p;
+            if (int.TryParse(parts[1].Trim(), out int p) && p > 0)
+            {
+                server = parts[0].Trim();
+                port = p;
+            }
         }
 
         if (port != 1433 && !server.Contains(','))
@@ -50,10 +55,6 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
 
         if (string.Equals(config.AuthType, "Windows Authentication", StringComparison.OrdinalIgnoreCase))
         {
-            if (OperatingSystem.IsAndroid())
-            {
-                throw new PlatformNotSupportedException("Windows Authentication is only supported on Windows. Please choose SQL Server Authentication on Android.");
-            }
             builder.IntegratedSecurity = true;
         }
         else
@@ -75,7 +76,8 @@ public class SqlServerDatabaseProvider : IDatabaseProvider
                 string connStr = BuildConnectionString(config);
                 await using var conn = new SqlConnection(connStr);
 
-                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Min(8, config.TimeoutSeconds)));
+                int timeoutSec = Math.Min(8, Math.Clamp(config.TimeoutSeconds, 3, 30));
+                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
                 await conn.OpenAsync(linkedCts.Token).ConfigureAwait(false);

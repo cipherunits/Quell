@@ -6,7 +6,7 @@ using Avalonia.Platform.Storage;
 namespace Quell.Services;
 
 /// <summary>
-/// Cross-platform helper for resolving Avalonia IStorageFile handles on Desktop and Android (content:// URIs).
+/// Cross-platform helper for resolving Avalonia IStorageFile handles to readable/writable local paths.
 /// </summary>
 public static class StorageFileResolver
 {

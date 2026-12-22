@@ -20,6 +20,7 @@ public class DatabaseProviderRegistry
 
     public void Register(IDatabaseProvider provider)
     {
+        if (provider == null) return;
         _providers[provider.DatabaseType] = provider;
     }
 
@@ -29,7 +30,15 @@ public class DatabaseProviderRegistry
         {
             return provider;
         }
-        return _providers[DatabaseType.MSSQL];
+        if (_providers.TryGetValue(DatabaseType.MSSQL, out var fallback))
+        {
+            return fallback;
+        }
+        foreach (var any in _providers.Values)
+        {
+            return any;
+        }
+        throw new InvalidOperationException("No database providers are registered.");
     }
 
     public IDatabaseProvider GetProvider(string id)

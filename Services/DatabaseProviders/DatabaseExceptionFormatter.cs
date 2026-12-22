@@ -8,7 +8,7 @@ namespace Quell.Services.DatabaseProviders;
 
 /// <summary>
 /// Formats nested database driver exceptions (e.g., TypeInitializationException,
-/// AggregateException, SocketException) into clear diagnostics, including Android tips.
+/// AggregateException, SocketException) into clear diagnostics.
 /// </summary>
 public static class DatabaseExceptionFormatter
 {
@@ -17,12 +17,13 @@ public static class DatabaseExceptionFormatter
         if (ex == null) return "Unknown database error.";
 
         var messages = new List<string>();
+        var visited = new HashSet<Exception>(ReferenceEqualityComparer.Instance);
         Exception? current = ex;
         int depth = 0;
 
-        while (current != null && depth < 6)
+        while (current != null && depth < 6 && visited.Add(current))
         {
-            if (current is AggregateException agg && agg.InnerExceptions.Count > 0)
+            if (current is AggregateException agg && agg.InnerExceptions.Count > 0 && agg.InnerExceptions[0] != null)
             {
                 current = agg.InnerExceptions[0];
                 continue;
@@ -49,17 +50,6 @@ public static class DatabaseExceptionFormatter
 
         var sb = new StringBuilder();
         sb.Append(messages.Count > 0 ? string.Join(" -> ", messages) : ex.GetType().Name);
-
-        if (OperatingSystem.IsAndroid() && config != null && !string.IsNullOrWhiteSpace(config.Server))
-        {
-            string srv = config.Server.Trim();
-            if (srv.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-                srv.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
-                srv.Equals(".", StringComparison.OrdinalIgnoreCase))
-            {
-                sb.Append(" (Tip: On Android, 'localhost' refers to the phone itself. Enter your server's LAN IP or '10.0.2.2' in an emulator.)");
-            }
-        }
 
         return sb.ToString();
     }

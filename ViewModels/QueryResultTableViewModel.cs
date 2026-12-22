@@ -1614,6 +1614,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
     public static List<List<string>> ParseClipboardTsv(string text)
     {
         var rows = new List<List<string>>();
+        if (text == null) return rows;
         var currentRow = new List<string>();
         var cell = new StringBuilder();
         bool inQuotes = false;

@@ -109,8 +109,9 @@ public partial class EditorViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void SelectTab(EditorTabItem tab)
+    public void SelectTab(EditorTabItem? tab)
     {
+        if (tab == null) return;
         foreach (var t in Tabs)
         {
             t.IsActive = false;
@@ -135,9 +136,9 @@ public partial class EditorViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void CloseTab(EditorTabItem tab)
+    public void CloseTab(EditorTabItem? tab)
     {
-        if (Tabs.Contains(tab))
+        if (tab != null && Tabs.Contains(tab))
         {
             bool wasActive = tab.IsActive;
             Tabs.Remove(tab);
@@ -153,8 +154,9 @@ public partial class EditorViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    public void CloseOtherTabs(EditorTabItem keepTab)
+    public void CloseOtherTabs(EditorTabItem? keepTab)
     {
+        if (keepTab == null || !Tabs.Contains(keepTab)) return;
         var toRemove = Tabs.Where(t => t != keepTab).ToList();
         foreach (var tab in toRemove)
         {

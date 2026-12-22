@@ -22,13 +22,18 @@ public class MySqlDatabaseProvider : IDatabaseProvider
 
     public string BuildConnectionString(DatabaseConnectionConfig config)
     {
+        if (config == null) return string.Empty;
         string server = string.IsNullOrWhiteSpace(config.Server) ? "localhost" : config.Server.Trim();
         uint port = (uint)(config.Port > 0 ? config.Port : 3306);
-        if (server.Contains(':'))
+        int colonIdx = server.IndexOf(':');
+        if (colonIdx > 0 && colonIdx == server.LastIndexOf(':'))
         {
             var parts = server.Split(':');
-            server = parts[0];
-            if (uint.TryParse(parts[1], out uint p)) port = p;
+            if (uint.TryParse(parts[1].Trim(), out uint p) && p > 0)
+            {
+                server = parts[0].Trim();
+                port = p;
+            }
         }
 
         var builder = new MySqlConnectionStringBuilder
@@ -53,7 +58,8 @@ public class MySqlDatabaseProvider : IDatabaseProvider
                 string connStr = BuildConnectionString(config);
                 await using var conn = new MySqlConnection(connStr);
 
-                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Min(8, config.TimeoutSeconds)));
+                int timeoutSec = Math.Min(8, Math.Clamp(config.TimeoutSeconds, 3, 30));
+                using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSec));
                 using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
 
                 await conn.OpenAsync(linkedCts.Token).ConfigureAwait(false);

@@ -705,6 +705,7 @@ public partial class MainViewModel : ViewModelBase
                     SampleQueryResult.TargetDatabaseName = SelectedTargetDatabase?.FullDisplayName ?? databaseName;
                     Navbar.UpdateConnectionStatus();
                     await Sidebar.RefreshAsync();
+                    _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(key);
                 }
                 return;
             }
@@ -729,6 +730,7 @@ public partial class MainViewModel : ViewModelBase
             await Task.Run(() => DatabaseSessionService.Instance.ConnectAsync(config));
             await RefreshAvailableDatabasesAsync();
             await Sidebar.RefreshAsync();
+            _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(config.ConnectionKey);
         }
         catch (Exception ex)
         {
@@ -831,6 +833,7 @@ public partial class MainViewModel : ViewModelBase
                 SelectedTargetDatabase = match;
             }
             await Sidebar.RefreshAsync();
+            _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(key);
         }
         catch (Exception ex)
         {
@@ -1028,6 +1031,7 @@ public partial class MainViewModel : ViewModelBase
                 SampleQueryResult.LoadingMessage = !string.IsNullOrWhiteSpace(inferredTable)
                     ? $"Loading {inferredTable}..."
                     : "Executing query...";
+                _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(key);
             }
             else
             {
@@ -1918,7 +1922,13 @@ public partial class MainViewModel : ViewModelBase
                 return;
             }
 
-            var cachedTables = DatabaseSessionService.Instance.GetActiveCachedTables();
+            var cachedTables = forceRefresh
+                ? await DatabaseMetadataService.Instance.GetTablesAsync(sessionKey, forceRefresh: true)
+                : DatabaseSessionService.Instance.GetActiveCachedTables();
+            if (cachedTables.Count == 0)
+            {
+                cachedTables = await DatabaseMetadataService.Instance.GetTablesAsync(sessionKey, forceRefresh: forceRefresh);
+            }
             var activeDb = Sidebar.DatabaseNodes.FirstOrDefault(n => n.IsActive) ?? Sidebar.DatabaseNodes.FirstOrDefault(n => n.IsConnected);
             if (cachedTables.Count == 0 && activeDb != null)
             {
@@ -1945,7 +1955,7 @@ public partial class MainViewModel : ViewModelBase
                 try
                 {
                     var schema = await DatabaseMetadataService.Instance
-                        .GetTableSchemaAsync(t.FullName, sessionKey)
+                        .GetTableSchemaAsync(t.FullName, sessionKey, forceRefresh: forceRefresh)
                         .ConfigureAwait(false);
 
                     var item = new DiagramTableItem

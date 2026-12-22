@@ -127,12 +127,24 @@ public partial class ForeignKeyInspectorModalViewModel : ViewModelBase
             if (FetchRecordCallback != null)
             {
                 var rowTask = FetchRecordCallback.Invoke(TargetTable, TargetColumn, SourceValue);
-                var schemaTask = FetchTableSchemaCallback != null
-                    ? FetchTableSchemaCallback.Invoke(TargetTable)
-                    : Task.FromResult<TableSchemaMetadata?>(null);
+                Task<TableSchemaMetadata?> schemaTask = Task.FromResult<TableSchemaMetadata?>(null);
+                if (FetchTableSchemaCallback != null)
+                {
+                    try
+                    {
+                        schemaTask = FetchTableSchemaCallback.Invoke(TargetTable).ContinueWith(
+                            t => t.IsCompletedSuccessfully ? t.Result : null,
+                            TaskScheduler.Default);
+                    }
+                    catch
+                    {
+                        schemaTask = Task.FromResult<TableSchemaMetadata?>(null);
+                    }
+                }
 
-                var row = await rowTask;
-                var schema = await schemaTask;
+                await Task.WhenAll(rowTask, schemaTask);
+                var row = rowTask.Result;
+                var schema = schemaTask.Result;
 
                 if (row != null)
                 {

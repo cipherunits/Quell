@@ -80,18 +80,12 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
     [ObservableProperty]
     private string _authType = "SQL Server Authentication";
 
-    public ObservableCollection<string> AuthTypes { get; } = OperatingSystem.IsAndroid()
-        ? new()
-        {
-            "SQL Server Authentication",
-            "Microsoft Entra (Azure AD)"
-        }
-        : new()
-        {
-            "SQL Server Authentication",
-            "Windows Authentication",
-            "Microsoft Entra (Azure AD)"
-        };
+    public ObservableCollection<string> AuthTypes { get; } = new()
+    {
+        "SQL Server Authentication",
+        "Windows Authentication",
+        "Microsoft Entra (Azure AD)"
+    };
 
     [ObservableProperty]
     private string _username = "sa";
@@ -134,7 +128,7 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
 
     public bool IsFileBased => SelectedDatabaseType == DatabaseType.SQLite;
     public bool IsServerBased => SelectedDatabaseType != DatabaseType.SQLite;
-    public bool SupportsWindowsAuth => SelectedDatabaseType == DatabaseType.MSSQL && !OperatingSystem.IsAndroid();
+    public bool SupportsWindowsAuth => SelectedDatabaseType == DatabaseType.MSSQL;
     public bool SupportsTrustCertificate => SelectedDatabaseType == DatabaseType.MSSQL;
     public bool IsCredentialsEnabled => AuthType != "Windows Authentication" || IsFileBased;
 
@@ -453,8 +447,9 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
                 return;
             }
 
-            // 3. Switch dialect in SqlKeywordsService
+            // 3. Switch dialect in SqlKeywordsService and warm IntelliSense tables & columns
             await SqlKeywordsService.Instance.LoadKeywordsFromDatabaseAsync(SelectedDatabaseType);
+            _ = DatabaseMetadataService.Instance.WarmSessionForIntelliSenseAsync(config.ConnectionKey);
 
             StatusMessage = $"Connected to {SelectedDatabaseType} successfully!";
             IsSuccess = true;

@@ -394,6 +394,11 @@ public static class ExcelDataService
         string ext = Path.GetExtension(filePath).ToLowerInvariant();
         if (ext is ".csv")
         {
+            string dir = Path.GetDirectoryName(filePath) ?? string.Empty;
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
             var sb = new StringBuilder();
             sb.AppendLine(string.Join(",", headers.Select(EscapeCsv)));
             sb.AppendLine(string.Join(",", hintRow.Select(EscapeCsv)));
@@ -679,16 +684,17 @@ public static class ExcelDataService
     public static int ParseColumnIndexFromRef(string cellRef)
     {
         if (string.IsNullOrEmpty(cellRef)) return 0;
-        int idx = 0;
+        long idx = 0;
         foreach (char c in cellRef)
         {
-            if (char.IsLetter(c))
+            if (c is >= 'A' and <= 'Z' or >= 'a' and <= 'z')
             {
                 idx = idx * 26 + (char.ToUpperInvariant(c) - 'A' + 1);
+                if (idx > int.MaxValue) return int.MaxValue - 1;
             }
             else break;
         }
-        return Math.Max(0, idx - 1);
+        return (int)Math.Max(0, idx - 1);
     }
 
     public static string IndexToColumnLetter(int colIndex)

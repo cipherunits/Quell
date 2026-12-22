@@ -78,6 +78,12 @@
                                                      IsVisible="{Binding IsSnippet}"
                                                      VerticalAlignment="Center" 
                                                      HorizontalAlignment="Center"/>
+                                    <ui:FASymbolIcon Symbol="BulletList" 
+                                                     FontSize="11" 
+                                                     Foreground="#0EA5E9" 
+                                                     IsVisible="{Binding IsColumn}"
+                                                     VerticalAlignment="Center" 
+                                                     HorizontalAlignment="Center"/>
                                 </Panel>
 
                                 <!-- Keyword / Snippet Name -->

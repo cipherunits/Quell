@@ -218,7 +218,7 @@ public partial class SidebarViewModel : ViewModelBase
     [RelayCommand]
     public Task SelectExplorerCategory(string category)
     {
-        ExplorerCategory = "Tables";
+        ExplorerCategory = string.IsNullOrWhiteSpace(category) ? "Tables" : category;
         ApplyFilter();
         return Task.CompletedTask;
     }
@@ -811,6 +811,7 @@ public partial class SidebarViewModel : ViewModelBase
                 StatusText = $"{Tables.Count} table(s) found";
                 OnPropertyChanged(nameof(SearchPlaceholderText));
                 SqlKeywordsService.Instance.UpdateActiveTables(DatabaseName, Tables);
+                _ = DatabaseMetadataService.Instance.PreloadIntelliSenseColumnsAsync(session.ActiveSession?.Key);
             }
             else
             {
@@ -905,6 +906,7 @@ public partial class SidebarViewModel : ViewModelBase
                     }
                     StatusText = $"{tables.Count} table(s) loaded";
                     SqlKeywordsService.Instance.UpdateActiveTables(node.DatabaseName, Tables);
+                    _ = DatabaseMetadataService.Instance.PreloadIntelliSenseColumnsAsync(node.ConnectionKey);
 
                     ApplyFilter();
 
@@ -965,6 +967,7 @@ public partial class SidebarViewModel : ViewModelBase
             }
             StatusText = $"{tables.Count} table(s) loaded";
             SqlKeywordsService.Instance.UpdateActiveTables(node.DatabaseName, Tables);
+            _ = DatabaseMetadataService.Instance.PreloadIntelliSenseColumnsAsync(node.ConnectionKey);
 
             ApplyFilter();
 
