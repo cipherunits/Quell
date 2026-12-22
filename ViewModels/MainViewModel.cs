@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.Input;
 using Quell.Services;
 using Quell.Services.DatabaseProviders;
 using Quell.Services.DemoData;
+using Quell.Services.DryRun;
 
 namespace Quell.ViewModels;
 
@@ -57,6 +58,21 @@ public partial class MainViewModel : ViewModelBase
 
     [ObservableProperty]
     private SchemaPropertiesTableViewModel _sampleSchema;
+
+    [ObservableProperty]
+    private ImpactPreviewViewModel _impactPreview;
+
+    [ObservableProperty]
+    private DryRunModalViewModel _dryRunModal;
+
+    [ObservableProperty]
+    private bool _isDryRunNoLock;
+
+    [ObservableProperty]
+    private bool _hasPendingDryRun;
+
+    [ObservableProperty]
+    private bool _suppressDryRunSuggestion;
 
     public ObservableCollection<TargetDatabaseItem> AvailableTargetDatabases { get; } = new();
     public ObservableCollection<TargetDatabaseItem> FilteredOtherConnections { get; } = new();
@@ -114,9 +130,34 @@ public partial class MainViewModel : ViewModelBase
         };
         _sampleQueryResult = new QueryResultTableViewModel();
         _sampleSchema = new SchemaPropertiesTableViewModel();
+        _impactPreview = new ImpactPreviewViewModel();
+        _dryRunModal = new DryRunModalViewModel();
         _footer.QueryResult = _sampleQueryResult;
         _footer.Schema = _sampleSchema;
         _footer.Terminal = _terminal;
+        _footer.ImpactPreview = _impactPreview;
+
+        _impactPreview.CommitCallback = CommitDryRunReportAsync;
+        _impactPreview.RollbackCallback = RollbackDryRunReportAsync;
+        _dryRunModal.RunDryRunCallback = async (sql, noLock, dontShowAgain) =>
+        {
+            if (dontShowAgain)
+            {
+                SuppressDryRunSuggestion = true;
+                await DatabaseStorageService.Instance.SaveSuppressDryRunSuggestionAsync(true);
+            }
+            IsDryRunNoLock = noLock;
+            await ExecuteDryRunInternalAsync(sql);
+        };
+        _dryRunModal.RunDirectlyCallback = async (sql, dontShowAgain) =>
+        {
+            if (dontShowAgain)
+            {
+                SuppressDryRunSuggestion = true;
+                await DatabaseStorageService.Instance.SaveSuppressDryRunSuggestionAsync(true);
+            }
+            await ExecuteQueryDirectAsync(sql);
+        };
 
         _exportModal.PerformExportCallback = async (source, tableName, includeHeaders, filePath) =>
         {
@@ -178,7 +219,7 @@ public partial class MainViewModel : ViewModelBase
 
         _sampleQueryResult.EditCellModal.ExecuteQueryDetailedCallback = async sql =>
         {
-            string? key = SelectedTargetDatabase?.Key ?? DatabaseSessionService.Instance.ActiveSession?.Key;
+            string? key = ResolveOpenSessionKey();
             if (string.IsNullOrEmpty(key))
             {
                 return (true, null);
@@ -211,9 +252,22 @@ public partial class MainViewModel : ViewModelBase
             }
         };
 
+        _sampleQueryResult.EditCellModal.PreviewDryRunCallback = sql =>
+        {
+            OpenDryRunModalForQuery(sql);
+        };
+
         _sampleQueryResult.RequestConfirmation = (title, msg, target, onConfirm) =>
         {
-            _confirmModal.Show(title, msg, target, isDestructive: true, confirmText: "Delete Row", onConfirmed: onConfirm);
+            _confirmModal.Show(
+                title,
+                msg,
+                target,
+                isDestructive: true,
+                confirmText: "Delete Row",
+                onConfirmed: onConfirm,
+                secondaryButtonText: !string.IsNullOrWhiteSpace(target) ? "Dry Run" : null,
+                onSecondaryAction: !string.IsNullOrWhiteSpace(target) ? () => OpenDryRunModalForQuery(target!) : null);
         };
         _sampleQueryResult.ExecuteQueryCallback = _sampleQueryResult.EditCellModal.ExecuteQueryCallback;
         _sampleQueryResult.ExecuteQueryDetailedCallback = _sampleQueryResult.EditCellModal.ExecuteQueryDetailedCallback;
@@ -221,6 +275,70 @@ public partial class MainViewModel : ViewModelBase
         _sampleQueryResult.RefreshCallback = RefreshQueryResultAsync;
         _sampleQueryResult.NavigateToForeignKeyCallback = NavigateToForeignKeyTableAsync;
         _sampleQueryResult.CancelQueryCallback = () => _activeQueryCts?.Cancel();
+
+        async Task RecordGridMutationAsync(
+            GridMutationType opType,
+            string tableName,
+            DatabaseType dbType,
+            string forwardSql,
+            string inverseSql,
+            int affectedRowCount,
+            string summary)
+        {
+            string? key = ResolveOpenSessionKey();
+            if (string.IsNullOrEmpty(key))
+                return;
+
+            string dbName = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
+            await DatabaseStorageService.Instance.RecordGridMutationAsync(new GridMutationAuditRecord
+            {
+                SessionKey = key,
+                DatabaseName = dbName,
+                DatabaseType = dbType,
+                TableName = tableName,
+                OperationType = opType,
+                ForwardSql = forwardSql,
+                InverseSql = inverseSql,
+                AffectedRowCount = affectedRowCount,
+                SummaryText = summary
+            });
+            await _sampleQueryResult.RefreshUndoStateAsync();
+        }
+
+        _sampleQueryResult.EditCellModal.OnMutationCommittedCallback = RecordGridMutationAsync;
+        _sampleQueryResult.RecordGridMutationCallback = RecordGridMutationAsync;
+        _sampleQueryResult.GetLatestUndoMutationCallback = async () =>
+        {
+            string? key = ResolveOpenSessionKey();
+            if (string.IsNullOrEmpty(key))
+                return null;
+            return await DatabaseStorageService.Instance.GetLatestUndoableMutationAsync(key);
+        };
+        _sampleQueryResult.CheckIdentityColumnCallback = async (tableName, pkCols) =>
+        {
+            string? key = ResolveOpenSessionKey();
+            if (string.IsNullOrEmpty(key) || pkCols.Count == 0)
+                return false;
+            return await DatabaseSessionService.Instance.IsColumnIdentityAsync(tableName, pkCols[0], key);
+        };
+        _sampleQueryResult.ExecuteUndoMutationCallback = async record =>
+        {
+            string? key = ResolveOpenSessionKey();
+            if (string.IsNullOrEmpty(key))
+                return (false, "No active database connection.");
+
+            var res = await DatabaseSessionService.Instance.ExecuteQueryAsync(record.InverseSql, key);
+            if (!res.Success)
+            {
+                return (false, res.Message);
+            }
+
+            await DatabaseStorageService.Instance.MarkMutationUndoneAsync(record.Id);
+            await DatabaseStorageService.Instance.SaveQueryHistoryAsync(
+                record.InverseSql, res.ExecutionTime, record.AffectedRowCount, "Undo", record.DatabaseName);
+            _ = Sidebar.RefreshHistoryAsync();
+            return (true, res.Message);
+        };
 
         _sampleQueryResult.ForeignKeyInspectorModal.FetchRecordCallback = async (tgtTable, tgtCol, val) =>
         {
@@ -257,16 +375,14 @@ public partial class MainViewModel : ViewModelBase
             string? key = ResolveActiveSessionKey();
             if (!string.IsNullOrEmpty(key) && DatabaseSessionService.Instance.IsSessionOpen(key))
             {
-                var colsTask = DatabaseSessionService.Instance.GetColumnsAsync(tgtTable, key);
-                var pksTask = DatabaseSessionService.Instance.GetPrimaryKeyColumnsAsync(tgtTable, key);
-                var fksTask = DatabaseSessionService.Instance.GetForeignKeyRelationsAsync(tgtTable, key);
-
-                await Task.WhenAll(colsTask, pksTask, fksTask);
-
-                return new TableSchemaMetadata(
-                    await colsTask,
-                    await pksTask,
-                    await fksTask);
+                var schema = await DatabaseMetadataService.Instance.GetTableSchemaAsync(tgtTable, key);
+                if (schema != null)
+                {
+                    return new TableSchemaMetadata(
+                        schema.ToColumnTuples(),
+                        schema.PrimaryKeyColumns.ToList(),
+                        schema.ForeignKeys.ToList());
+                }
             }
 
             return DemoDataProvider.GetSampleTableMetadata(tgtTable);
@@ -331,6 +447,8 @@ public partial class MainViewModel : ViewModelBase
             ShowSchemaPropertiesFooter();
         };
 
+        _sidebar.ShowTableMetadataInResultCallback = ShowTableMetadataInResultAsync;
+
         _sidebar.ShowTableInDiagramCallback = async _ =>
         {
             await OpenDiagramModal();
@@ -386,6 +504,13 @@ public partial class MainViewModel : ViewModelBase
             Terminal.UpdateConnectionContext(DatabaseSessionService.Instance.ActiveConfig);
             NotifyTargetSwitcherProperties();
             _ = RefreshAvailableDatabasesAsync();
+            _ = SampleQueryResult.RefreshUndoStateAsync();
+            HasPendingDryRun = DatabaseSessionService.Instance.HasPendingDryRunTransaction(ResolveActiveSessionKey());
+        };
+
+        DatabaseSessionService.Instance.DryRunStateChanged += () =>
+        {
+            HasPendingDryRun = DatabaseSessionService.Instance.HasPendingDryRunTransaction(ResolveActiveSessionKey());
         };
 
         // Initialize SQLite local storage, load available databases and tables
@@ -395,8 +520,10 @@ public partial class MainViewModel : ViewModelBase
     private async Task InitializeStartupAsync()
     {
         await Quell.Services.DatabaseStorageService.Instance.InitializeAsync();
+        SuppressDryRunSuggestion = await Quell.Services.DatabaseStorageService.Instance.GetSuppressDryRunSuggestionAsync();
         await RefreshAvailableDatabasesAsync();
         await Sidebar.RefreshAsync();
+        await SampleQueryResult.RefreshUndoStateAsync();
 
         // If an update was discovered during splash screen, surface the modal
         if (AppUpdateService.Instance.IsUpdateAvailable && AppUpdateService.Instance.LatestRelease != null)
@@ -421,6 +548,24 @@ public partial class MainViewModel : ViewModelBase
 
     private string? ResolveActiveSessionKey() =>
         SelectedTargetDatabase?.Key ?? DatabaseSessionService.Instance.ActiveSession?.Key;
+
+    private string? ResolveOpenSessionKey()
+    {
+        string? selectedKey = SelectedTargetDatabase?.Key;
+        if (!string.IsNullOrEmpty(selectedKey) && DatabaseSessionService.Instance.IsSessionOpen(selectedKey))
+        {
+            return selectedKey;
+        }
+
+        var active = DatabaseSessionService.Instance.ActiveSession;
+        if (active != null && DatabaseSessionService.Instance.IsSessionOpen(active.Key))
+        {
+            return active.Key;
+        }
+
+        return DatabaseSessionService.Instance.OpenSessions
+            .FirstOrDefault(s => s.Connection.State == ConnectionState.Open)?.Key;
+    }
 
     private bool HasActiveDatabaseConnection()
     {
@@ -677,6 +822,7 @@ public partial class MainViewModel : ViewModelBase
         SampleQueryResult.IsConnectedToDatabase = HasActiveDatabaseConnection();
         NotifyTargetSwitcherProperties();
         ApplySwitcherFilter();
+        _ = SampleQueryResult.RefreshUndoStateAsync();
     }
 
     public async Task ActivateDatabaseConnectionAsync(ConnectionRecord record)
@@ -753,12 +899,33 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     public async Task ExecuteQuery()
     {
+        string query = Editor.GetQueryToExecute();
+
+        if (!SuppressDryRunSuggestion)
+        {
+            var dmlInfo = SqlDmlAnalyzer.Analyze(query);
+            if (dmlInfo.Kind is DmlOperationKind.Update or DmlOperationKind.Delete or DmlOperationKind.Insert)
+            {
+                string targetDb = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
+                DatabaseType dbType = SelectedTargetDatabase?.DatabaseType
+                    ?? DatabaseSessionService.Instance.ActiveSession?.DatabaseType
+                    ?? DatabaseType.MSSQL;
+
+                DryRunModal.OpenSuggestion(query, targetDb, dbType, IsDryRunNoLock);
+                return;
+            }
+        }
+
+        await ExecuteQueryDirectAsync(query);
+    }
+
+    private async Task ExecuteQueryDirectAsync(string query)
+    {
         _activeQueryCts?.Cancel();
         var cts = new CancellationTokenSource();
         _activeQueryCts = cts;
         var ct = cts.Token;
 
-        string query = Editor.GetQueryToExecute();
         string execTime = "0 ms";
         int rowCount = 0;
         string status = "Success";
@@ -920,25 +1087,22 @@ public partial class MainViewModel : ViewModelBase
                 var qResult = await DatabaseSessionService.Instance.ExecuteQueryAsync(query, key, ct).ConfigureAwait(false);
                 if (ct.IsCancellationRequested)
                 {
-                    return (Result: qResult, TableName: (string?)null, Pks: new List<string>(), Fks: new List<ForeignKeyRelation>());
+                    return (Result: qResult, TableName: (string?)null, Schema: (TableSchemaDetail?)null);
                 }
 
                 string? table = qResult.Success && qResult.ColumnNames.Count > 0
                     ? ExtractTableNameFromQuery(query)
                     : null;
 
-                var pks = new List<string>();
-                var fks = new List<ForeignKeyRelation>();
+                TableSchemaDetail? schema = null;
 
                 if (!string.IsNullOrWhiteSpace(table))
                 {
                     try
                     {
-                        var pkTask = DatabaseSessionService.Instance.GetPrimaryKeyColumnsAsync(table, key, ct);
-                        var fkTask = DatabaseSessionService.Instance.GetForeignKeyRelationsAsync(table, key, ct);
-                        await Task.WhenAll(pkTask, fkTask).ConfigureAwait(false);
-                        pks = await pkTask.ConfigureAwait(false);
-                        fks = await fkTask.ConfigureAwait(false);
+                        schema = await DatabaseMetadataService.Instance
+                            .GetTableSchemaAsync(table, key, cancellationToken: ct)
+                            .ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -946,7 +1110,7 @@ public partial class MainViewModel : ViewModelBase
                     }
                 }
 
-                return (Result: qResult, TableName: table, Pks: pks, Fks: fks);
+                return (Result: qResult, TableName: table, Schema: schema);
             }, ct);
 
             if (ct.IsCancellationRequested) return;
@@ -961,9 +1125,9 @@ public partial class MainViewModel : ViewModelBase
 
             if (result.Success && result.ColumnNames.Count > 0)
             {
-                if (!string.IsNullOrWhiteSpace(inferredTable))
+                if (bgExec.Schema != null)
                 {
-                    SampleQueryResult.PrepareTableMetadata(bgExec.Pks, bgExec.Fks);
+                    SampleQueryResult.PrepareTableSchema(bgExec.Schema);
                 }
                 SampleQueryResult.SetResults(result.ColumnNames, result.Rows, result.ExecutionTime);
                 SampleQueryResult.LastExecutedQuery = query;
@@ -1047,6 +1211,181 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand]
+    public void OpenDryRunModal()
+    {
+        OpenDryRunModalForQuery(Editor.GetQueryToExecute());
+    }
+
+    public void OpenDryRunModalForQuery(string query)
+    {
+        string targetDbName = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
+        DatabaseType dbType = SelectedTargetDatabase?.DatabaseType
+            ?? DatabaseSessionService.Instance.ActiveSession?.DatabaseType
+            ?? DatabaseType.MSSQL;
+
+        DryRunModal.Open(query, targetDbName, dbType, IsDryRunNoLock);
+    }
+
+    [RelayCommand]
+    public async Task ExecuteDryRun()
+    {
+        await ExecuteDryRunInternalAsync(Editor.GetQueryToExecute());
+    }
+
+    private async Task ExecuteDryRunInternalAsync(string query)
+    {
+        string? key = ResolveActiveSessionKey();
+        string targetDbName = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
+        DatabaseType dbType = SelectedTargetDatabase?.DatabaseType
+            ?? DatabaseSessionService.Instance.ActiveSession?.DatabaseType
+            ?? DatabaseType.MSSQL;
+
+        ShowImpactPreviewFooter();
+
+        if (!string.IsNullOrEmpty(key) && DatabaseSessionService.Instance.HasPendingDryRunTransaction(key))
+        {
+            ImpactPreview.DetailsMessage = "A Dry Run transaction is already pending — click Commit Changes or Rollback before starting another.";
+            return;
+        }
+
+        ImpactPreview.IsLoading = true;
+        ImpactPreview.LoadingMessage = IsDryRunNoLock
+            ? "Running No-Lock Pre-Flight SELECT & Blast-Radius analysis..."
+            : "Executing inside uncommitted transaction & calculating FK blast radius...";
+
+        try
+        {
+            if (SelectedTargetDatabase == null)
+            {
+                var activeSession = DatabaseSessionService.Instance.ActiveSession;
+                if (activeSession != null)
+                {
+                    var match = AvailableTargetDatabases.FirstOrDefault(d => d.Key == activeSession.Key);
+                    if (match != null) SelectedTargetDatabase = match;
+                    key = ResolveActiveSessionKey();
+                }
+            }
+
+            if (!string.IsNullOrEmpty(key) && !DatabaseSessionService.Instance.IsSessionOpen(key) && SelectedTargetDatabase != null)
+            {
+                var snap = SelectedTargetDatabase;
+                var config = new DatabaseConnectionConfig
+                {
+                    Id = snap.ConnectionId ?? 0,
+                    DatabaseType = snap.DatabaseType,
+                    Server = snap.Server,
+                    Port = snap.Port,
+                    Database = snap.DatabaseName,
+                    AuthType = snap.AuthType,
+                    Username = snap.Username,
+                    Password = snap.Password ?? string.Empty,
+                    FilePath = snap.Server,
+                    TrustServerCertificate = true
+                };
+                var connRes = await Task.Run(() => DatabaseSessionService.Instance.ConnectAsync(config));
+                if (!connRes.Success)
+                {
+                    key = null;
+                }
+            }
+
+            var report = await Task.Run(() => BlastRadiusService.Instance.ExecuteDryRunAsync(
+                query,
+                key,
+                targetDbName,
+                dbType,
+                IsDryRunNoLock));
+
+            ImpactPreview.LoadReport(report);
+            HasPendingDryRun = !string.IsNullOrEmpty(key) && DatabaseSessionService.Instance.HasPendingDryRunTransaction(key);
+        }
+        catch (Exception ex)
+        {
+            ImpactPreview.LoadReport(new BlastRadiusReport
+            {
+                Success = false,
+                IsNoLockEstimate = IsDryRunNoLock,
+                Sql = query,
+                SessionKey = key ?? string.Empty,
+                DatabaseName = targetDbName,
+                DatabaseType = dbType,
+                Severity = DryRunSeverity.Blocked,
+                Headline = "Dry Run failed",
+                ErrorMessage = ex.Message
+            });
+        }
+        finally
+        {
+            ImpactPreview.IsLoading = false;
+        }
+    }
+
+    private async Task CommitDryRunReportAsync(BlastRadiusReport report)
+    {
+        if (report.SessionKey == "DEMO" || string.IsNullOrWhiteSpace(report.SessionKey) || !DatabaseSessionService.Instance.IsSessionOpen(report.SessionKey))
+        {
+            ImpactPreview.MarkCommitted("Demo preview committed (sample mode).");
+            return;
+        }
+
+        if (report.IsNoLockEstimate)
+        {
+            var execRes = await Task.Run(() => DatabaseSessionService.Instance.ExecuteQueryAsync(report.Sql, report.SessionKey));
+            if (execRes.Success)
+            {
+                await Task.Run(() => DatabaseStorageService.Instance.SaveQueryHistoryAsync(
+                    report.Sql, execRes.ExecutionTime, execRes.RowCount, "Success", report.DatabaseName));
+                _ = Sidebar.RefreshHistoryAsync();
+                ImpactPreview.MarkCommitted($"Executed mutation directly ({execRes.Message})");
+                if (!string.IsNullOrWhiteSpace(report.TargetTable) &&
+                    string.Equals(SampleQueryResult.CurrentTableName, report.TargetTable, StringComparison.OrdinalIgnoreCase))
+                {
+                    await RefreshQueryResultAsync();
+                }
+            }
+            else
+            {
+                ImpactPreview.DetailsMessage = $"Execution failed: {execRes.Message}";
+            }
+            return;
+        }
+
+        var (ok, msg) = await Task.Run(() => DatabaseSessionService.Instance.CommitDryRunTransactionAsync(report.SessionKey));
+        HasPendingDryRun = DatabaseSessionService.Instance.HasPendingDryRunTransaction(report.SessionKey);
+        if (ok)
+        {
+            await Task.Run(() => DatabaseStorageService.Instance.SaveQueryHistoryAsync(
+                report.Sql, report.ExecutionTime, report.ImpactedTables.FirstOrDefault()?.AffectedRowCount ?? 0, "Committed (Dry Run)", report.DatabaseName));
+            _ = Sidebar.RefreshHistoryAsync();
+            ImpactPreview.MarkCommitted(msg);
+            if (!string.IsNullOrWhiteSpace(report.TargetTable) &&
+                string.Equals(SampleQueryResult.CurrentTableName, report.TargetTable, StringComparison.OrdinalIgnoreCase))
+            {
+                await RefreshQueryResultAsync();
+            }
+        }
+        else
+        {
+            ImpactPreview.MarkRolledBack(msg);
+        }
+    }
+
+    private async Task RollbackDryRunReportAsync(BlastRadiusReport? report)
+    {
+        if (report != null && report.IsPendingTransaction &&
+            !string.IsNullOrWhiteSpace(report.SessionKey) && report.SessionKey != "DEMO")
+        {
+            var (_, msg) = await Task.Run(() => DatabaseSessionService.Instance.RollbackDryRunTransactionAsync(report.SessionKey));
+            HasPendingDryRun = DatabaseSessionService.Instance.HasPendingDryRunTransaction(report.SessionKey);
+            ImpactPreview.MarkRolledBack(msg);
+        }
+        else
+        {
+            ImpactPreview.MarkRolledBack("Dry Run preview dismissed — 0 changes persisted.");
+        }
+    }
+
     public async Task NavigateToForeignKeyTableAsync(string targetTable, string targetColumn, string? cellValue, string? sourceColumn)
     {
         if (string.IsNullOrWhiteSpace(cellValue) || cellValue.Equals("NULL", StringComparison.OrdinalIgnoreCase))
@@ -1096,21 +1435,18 @@ public partial class MainViewModel : ViewModelBase
                 var bgFk = await Task.Run(async () =>
                 {
                     var res = await DatabaseSessionService.Instance.ExecuteQueryAsync(query, activeKey).ConfigureAwait(false);
-                    var pks = new List<string>();
-                    var fks = new List<ForeignKeyRelation>();
+                    TableSchemaDetail? schema = null;
                     if (res.Success && res.ColumnNames.Count > 0)
                     {
                         try
                         {
-                            var pkTask = DatabaseSessionService.Instance.GetPrimaryKeyColumnsAsync(targetTable, activeKey);
-                            var fkTask = DatabaseSessionService.Instance.GetForeignKeyRelationsAsync(targetTable, activeKey);
-                            await Task.WhenAll(pkTask, fkTask).ConfigureAwait(false);
-                            pks = await pkTask.ConfigureAwait(false);
-                            fks = await fkTask.ConfigureAwait(false);
+                            schema = await DatabaseMetadataService.Instance
+                                .GetTableSchemaAsync(targetTable, activeKey)
+                                .ConfigureAwait(false);
                         }
                         catch { }
                     }
-                    return (Result: res, Pks: pks, Fks: fks);
+                    return (Result: res, Schema: schema);
                 });
 
                 var result = bgFk.Result;
@@ -1118,7 +1454,7 @@ public partial class MainViewModel : ViewModelBase
                 {
                     SampleQueryResult.CurrentTableName = targetTable;
                     SampleQueryResult.ClearMetadata();
-                    SampleQueryResult.PrepareTableMetadata(bgFk.Pks, bgFk.Fks);
+                    SampleQueryResult.PrepareTableSchema(bgFk.Schema);
                     SampleQueryResult.SetResults(result.ColumnNames, result.Rows, result.ExecutionTime);
                     SampleQueryResult.LastExecutedQuery = query;
                     SampleQueryResult.LastQueryMessage = result.Rows.Count == 0
@@ -1234,21 +1570,18 @@ public partial class MainViewModel : ViewModelBase
                 string? tbl = res.Success && res.ColumnNames.Count > 0
                     ? (ExtractTableNameFromQuery(capturedQuery) ?? (string.IsNullOrWhiteSpace(currentTableFallback) ? null : currentTableFallback))
                     : null;
-                var pks = new List<string>();
-                var fks = new List<ForeignKeyRelation>();
+                TableSchemaDetail? schema = null;
                 if (!string.IsNullOrWhiteSpace(tbl))
                 {
                     try
                     {
-                        var pkTask = DatabaseSessionService.Instance.GetPrimaryKeyColumnsAsync(tbl, activeKey);
-                        var fkTask = DatabaseSessionService.Instance.GetForeignKeyRelationsAsync(tbl, activeKey);
-                        await Task.WhenAll(pkTask, fkTask).ConfigureAwait(false);
-                        pks = await pkTask.ConfigureAwait(false);
-                        fks = await fkTask.ConfigureAwait(false);
+                        schema = await DatabaseMetadataService.Instance
+                            .GetTableSchemaAsync(tbl, activeKey)
+                            .ConfigureAwait(false);
                     }
                     catch { }
                 }
-                return (Result: res, InferredTable: tbl, Pks: pks, Fks: fks);
+                return (Result: res, InferredTable: tbl, Schema: schema);
             });
 
             var result = bgRef.Result;
@@ -1256,9 +1589,9 @@ public partial class MainViewModel : ViewModelBase
             {
                 SampleQueryResult.CurrentTableName = bgRef.InferredTable ?? string.Empty;
                 SampleQueryResult.ClearMetadata();
-                if (!string.IsNullOrWhiteSpace(bgRef.InferredTable))
+                if (bgRef.Schema != null)
                 {
-                    SampleQueryResult.PrepareTableMetadata(bgRef.Pks, bgRef.Fks);
+                    SampleQueryResult.PrepareTableSchema(bgRef.Schema);
                 }
                 SampleQueryResult.SetResults(result.ColumnNames, result.Rows, result.ExecutionTime);
                 SampleQueryResult.LastExecutedQuery = queryToRun;
@@ -1457,6 +1790,18 @@ public partial class MainViewModel : ViewModelBase
             Footer.Tabs.Insert(idx >= 0 ? idx + 1 : 0, "Schema");
         }
         Footer.SelectedTab = "Schema";
+    }
+
+    [RelayCommand]
+    public void ShowImpactPreviewFooter()
+    {
+        Footer.IsVisible = true;
+        if (!Footer.Tabs.Contains("Impact"))
+        {
+            int idx = Footer.Tabs.IndexOf("Results");
+            Footer.Tabs.Insert(idx >= 0 ? idx + 1 : 0, "Impact");
+        }
+        Footer.SelectedTab = "Impact";
     }
 
     [RelayCommand]
@@ -1811,15 +2156,9 @@ public partial class MainViewModel : ViewModelBase
                 await semaphore.WaitAsync();
                 try
                 {
-                    var pksTask = DatabaseSessionService.Instance.GetPrimaryKeyColumnsAsync(t.FullName, sessionKey);
-                    var fksTask = DatabaseSessionService.Instance.GetForeignKeyRelationsAsync(t.FullName, sessionKey);
-                    var colsTask = DatabaseSessionService.Instance.GetColumnsAsync(t.FullName, sessionKey);
-
-                    await Task.WhenAll(pksTask, fksTask, colsTask);
-
-                    var pks = await pksTask;
-                    var fks = await fksTask;
-                    var cols = await colsTask;
+                    var schema = await DatabaseMetadataService.Instance
+                        .GetTableSchemaAsync(t.FullName, sessionKey)
+                        .ConfigureAwait(false);
 
                     var item = new DiagramTableItem
                     {
@@ -1828,24 +2167,26 @@ public partial class MainViewModel : ViewModelBase
                         DatabaseType = dbType
                     };
 
-                    foreach (var c in cols)
+                    if (schema != null)
                     {
-                        bool isPk = pks.Contains(c.ColumnName, StringComparer.OrdinalIgnoreCase);
-                        var fk = fks.FirstOrDefault(f => f.ColumnName.Equals(c.ColumnName, StringComparison.OrdinalIgnoreCase));
-
-                        item.Columns.Add(new DiagramColumnItem
+                        foreach (var c in schema.Columns)
                         {
-                            ColumnName = c.ColumnName,
-                            DataType = c.DataType,
-                            IsPrimaryKey = isPk,
-                            IsForeignKey = fk != null,
-                            ReferencedTable = fk?.TargetTable,
-                            ReferencedColumn = fk?.TargetColumn
-                        });
+                            item.Columns.Add(new DiagramColumnItem
+                            {
+                                ColumnName = c.Name,
+                                DataType = c.FormattedDataType,
+                                IsPrimaryKey = c.IsPrimaryKey,
+                                IsForeignKey = c.IsForeignKey,
+                                ReferencedTable = c.ForeignKey?.TargetTable,
+                                ReferencedColumn = c.ForeignKey?.TargetColumn,
+                                DeleteRule = c.ForeignKey?.DeleteRule ?? ForeignKeyReferentialAction.NoAction,
+                                UpdateRule = c.ForeignKey?.UpdateRule ?? ForeignKeyReferentialAction.NoAction
+                            });
 
-                        if (fk != null)
-                        {
-                            item.OutgoingRelations.Add($"{item.TableName}.{c.ColumnName} -> {fk.TargetTable}.{fk.TargetColumn}");
+                            if (c.ForeignKey != null)
+                            {
+                                item.OutgoingRelations.Add($"{item.TableName}.{c.Name} -> {c.ForeignKey.TargetTable}.{c.ForeignKey.TargetColumn}");
+                            }
                         }
                     }
 
@@ -1857,7 +2198,7 @@ public partial class MainViewModel : ViewModelBase
                     void UpdateProgress()
                     {
                         DiagramModal.LoadingMessage = $"Analyzing schema: {t.TableName} ({current} of {total})";
-                        DiagramModal.LoadingDetailText = $"Loaded {cols.Count} columns for {t.TableName}";
+                        DiagramModal.LoadingDetailText = $"Loaded {item.Columns.Count} columns for {t.TableName}";
                         DiagramModal.LoadingProgress = progress;
                     }
 
@@ -2722,6 +3063,68 @@ public partial class MainViewModel : ViewModelBase
         }
     }
 
+    private Task ShowTableMetadataInResultAsync(TableSchemaDetail schema, string groupType)
+    {
+        var columns = new List<string>();
+        var rows = new List<QueryResultRow>();
+        int idx = 1;
+
+        if (groupType.Equals("Columns", StringComparison.OrdinalIgnoreCase))
+        {
+            columns.AddRange(new[] { "Ordinal", "ColumnName", "DataType", "Nullable", "PrimaryKey", "ForeignKey", "Unique", "Identity", "DefaultValue", "Description" });
+            foreach (var col in schema.Columns)
+            {
+                var row = new QueryResultRow { RowIndex = idx++ };
+                row.SetRawValue("Ordinal", col.Ordinal.ToString());
+                row.SetRawValue("ColumnName", col.Name);
+                row.SetRawValue("DataType", col.FormattedDataType);
+                row.SetRawValue("Nullable", col.IsNullable ? "YES" : "NO");
+                row.SetRawValue("PrimaryKey", col.IsPrimaryKey ? "YES" : "NO");
+                row.SetRawValue("ForeignKey", col.ForeignKey != null ? $"{col.ForeignKey.TargetTable}({col.ForeignKey.TargetColumn})" : string.Empty);
+                row.SetRawValue("Unique", col.IsUnique ? "YES" : "NO");
+                row.SetRawValue("Identity", col.IsIdentity ? "YES" : "NO");
+                row.SetRawValue("DefaultValue", col.DefaultValue ?? string.Empty);
+                row.SetRawValue("Description", col.Description ?? string.Empty);
+                rows.Add(row);
+            }
+        }
+        else if (groupType.Equals("Indexes", StringComparison.OrdinalIgnoreCase))
+        {
+            columns.AddRange(new[] { "IndexName", "PrimaryKey", "Unique", "Columns" });
+            foreach (var index in schema.Indexes)
+            {
+                var row = new QueryResultRow { RowIndex = idx++ };
+                row.SetRawValue("IndexName", index.Name);
+                row.SetRawValue("PrimaryKey", index.IsPrimaryKey ? "YES" : "NO");
+                row.SetRawValue("Unique", index.IsUnique ? "YES" : "NO");
+                row.SetRawValue("Columns", string.Join(", ", index.Columns));
+                rows.Add(row);
+            }
+        }
+        else if (groupType.Equals("ForeignKeys", StringComparison.OrdinalIgnoreCase))
+        {
+            columns.AddRange(new[] { "ConstraintName", "ColumnName", "TargetTable", "TargetColumn" });
+            foreach (var fk in schema.ForeignKeys)
+            {
+                var row = new QueryResultRow { RowIndex = idx++ };
+                row.SetRawValue("ConstraintName", fk.ConstraintName);
+                row.SetRawValue("ColumnName", fk.ColumnName);
+                row.SetRawValue("TargetTable", fk.TargetTable);
+                row.SetRawValue("TargetColumn", fk.TargetColumn);
+                rows.Add(row);
+            }
+        }
+
+        SampleQueryResult.CurrentTableName = string.Empty;
+        SampleQueryResult.ClearMetadata();
+        SampleQueryResult.SetResults(columns, rows, "0 ms");
+        SampleQueryResult.LastExecutedQuery = $"-- Metadata: {schema.FullName} ({groupType})";
+        SampleQueryResult.LastQueryMessage = $"{schema.FullName} • {groupType} ({rows.Count} items)";
+        SampleQueryResult.HasLastQueryMessage = true;
+
+        return Task.CompletedTask;
+    }
+
     private async Task LoadTablePropertiesAsync(string tableName)
     {
         bool isConnected = HasActiveDatabaseConnection();
@@ -2729,35 +3132,26 @@ public partial class MainViewModel : ViewModelBase
         string clean = tableName.Trim('[', ']', '"');
         SampleSchema.TableName = clean;
 
-        var (cols, pks, fks) = isConnected
-            ? await Task.Run(async () =>
-            {
-                var colsTask = DatabaseSessionService.Instance.GetColumnsAsync(clean, sessionKey);
-                var pksTask = DatabaseSessionService.Instance.GetPrimaryKeyColumnsAsync(clean, sessionKey);
-                var fksTask = DatabaseSessionService.Instance.GetForeignKeyRelationsAsync(clean, sessionKey);
-                await Task.WhenAll(colsTask, pksTask, fksTask).ConfigureAwait(false);
-                return (await colsTask.ConfigureAwait(false), await pksTask.ConfigureAwait(false), await fksTask.ConfigureAwait(false));
-            })
-            : (new List<(string ColumnName, string DataType)>(), new List<string>(), new List<ForeignKeyRelation>());
+        var schema = isConnected
+            ? await DatabaseMetadataService.Instance.GetTableSchemaAsync(clean, sessionKey)
+            : null;
 
-        if (cols.Count > 0)
+        if (schema != null && schema.Columns.Count > 0)
         {
             SampleSchema.Columns.Clear();
-            int ord = 1;
-            foreach (var col in cols)
+            foreach (var col in schema.Columns)
             {
-                bool isPk = pks.Contains(col.ColumnName, StringComparer.OrdinalIgnoreCase);
-                var fk = fks.FirstOrDefault(f => f.ColumnName.Equals(col.ColumnName, StringComparison.OrdinalIgnoreCase));
-
                 SampleSchema.Columns.Add(new Quell.Models.TableColumnItem
                 {
-                    Name = col.ColumnName,
-                    DataType = col.DataType,
-                    IsNullable = !isPk,
-                    IsPrimaryKey = isPk,
-                    IsForeignKey = fk != null,
-                    DefaultValue = string.Empty,
-                    Ordinal = ord++
+                    Name = col.Name,
+                    DataType = col.FormattedDataType,
+                    MaxLength = col.MaxLength,
+                    IsNullable = col.IsNullable,
+                    IsPrimaryKey = col.IsPrimaryKey,
+                    IsForeignKey = col.IsForeignKey,
+                    DefaultValue = col.DefaultValue ?? string.Empty,
+                    Description = col.Description,
+                    Ordinal = col.Ordinal
                 });
             }
         }
@@ -2787,6 +3181,12 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     public void Exit()
     {
+        try
+        {
+            DatabaseSessionService.Instance.DisconnectAllAsync().GetAwaiter().GetResult();
+        }
+        catch { }
+
         if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
         {
             desktop.Shutdown();

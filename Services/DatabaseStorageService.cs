@@ -21,6 +21,7 @@ public class ConnectionRecord
     public string Password { get; set; } = string.Empty;
     public DatabaseType DatabaseType { get; set; } = DatabaseType.MSSQL;
     public string LastConnectedAt { get; set; } = string.Empty;
+    public string FolderName { get; set; } = string.Empty;
 
     public string DisplayTitle => DatabaseType == DatabaseType.SQLite
         ? (string.IsNullOrWhiteSpace(DatabaseName) || DatabaseName == "main" || DatabaseName == "master"
@@ -45,8 +46,17 @@ public class ConnectionRecord
         Password = Password,
         DatabaseType = DatabaseType,
         LastConnectedAt = LastConnectedAt,
+        FolderName = FolderName,
         IsActive = IsActive
     };
+}
+
+public class ConnectionFolderRecord
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public bool IsExpanded { get; set; } = true;
+    public string CreatedAt { get; set; } = string.Empty;
 }
 
 public class QueryHistoryRecord
@@ -131,6 +141,7 @@ public class PanelCustomizationRecord
 
 public class TableCustomizationRecord
 {
+    public string UiModel { get; set; } = "ExcelClassic";
     public double RowHeight { get; set; } = 20.0;
     public double HeaderHeight { get; set; } = 26.0;
     public double GutterWidth { get; set; } = 56.0;
@@ -146,6 +157,78 @@ public class TableCustomizationRecord
     public string SelectionColor { get; set; } = "Default";
     public bool ShowGridLines { get; set; } = true;
     public bool ShowAlternatingRowColors { get; set; } = true;
+    public bool ShowFormulaBar { get; set; } = true;
+    public bool ShowExcelColumnLetters { get; set; } = true;
+    public bool ShowColumnDataTypes { get; set; } = false;
+    public bool ShowExcelStatusStats { get; set; } = true;
+    public string StripingMode { get; set; } = "Rows";
+    public string GridLinesMode { get; set; } = "All";
+}
+
+public enum GridMutationType
+{
+    Update,
+    BatchUpdate,
+    Delete,
+    BatchDelete
+}
+
+public static class GridMutationTypeExtensions
+{
+    public static string ToStorageString(this GridMutationType mutationType) => mutationType switch
+    {
+        GridMutationType.Update => "UPDATE",
+        GridMutationType.BatchUpdate => "BATCH_UPDATE",
+        GridMutationType.Delete => "DELETE",
+        GridMutationType.BatchDelete => "BATCH_DELETE",
+        _ => "UPDATE"
+    };
+
+    public static GridMutationType Parse(string? value, GridMutationType defaultValue = GridMutationType.Update)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return defaultValue;
+        }
+
+        return value.Trim().ToUpperInvariant().Replace(' ', '_') switch
+        {
+            "UPDATE" => GridMutationType.Update,
+            "BATCH_UPDATE" or "PASTE" => GridMutationType.BatchUpdate,
+            "DELETE" => GridMutationType.Delete,
+            "BATCH_DELETE" => GridMutationType.BatchDelete,
+            _ => defaultValue
+        };
+    }
+
+    public static bool IsDelete(this GridMutationType mutationType) =>
+        mutationType is GridMutationType.Delete or GridMutationType.BatchDelete;
+
+    public static string ToDisplayLabel(this GridMutationType mutationType) => mutationType switch
+    {
+        GridMutationType.Update => "Update",
+        GridMutationType.BatchUpdate => "Batch Update",
+        GridMutationType.Delete => "Delete",
+        GridMutationType.BatchDelete => "Batch Delete",
+        _ => "Update"
+    };
+}
+
+public class GridMutationAuditRecord
+{
+    public int Id { get; set; }
+    public string SessionKey { get; set; } = string.Empty;
+    public string DatabaseName { get; set; } = string.Empty;
+    public DatabaseType DatabaseType { get; set; } = DatabaseType.MSSQL;
+    public string TableName { get; set; } = string.Empty;
+    public GridMutationType OperationType { get; set; } = GridMutationType.Update;
+    public string ForwardSql { get; set; } = string.Empty;
+    public string InverseSql { get; set; } = string.Empty;
+    public int AffectedRowCount { get; set; } = 1;
+    public string SummaryText { get; set; } = string.Empty;
+    public string ExecutedAt { get; set; } = string.Empty;
+    public int IsUndone { get; set; }
+    public string? UndoneAt { get; set; }
 }
 
 internal sealed class DatabaseTypeHandler : SqlMapper.TypeHandler<DatabaseType>
@@ -161,11 +244,25 @@ internal sealed class DatabaseTypeHandler : SqlMapper.TypeHandler<DatabaseType>
     }
 }
 
+internal sealed class GridMutationTypeHandler : SqlMapper.TypeHandler<GridMutationType>
+{
+    public override void SetValue(System.Data.IDbDataParameter parameter, GridMutationType value)
+    {
+        parameter.Value = value.ToStorageString();
+    }
+
+    public override GridMutationType Parse(object value)
+    {
+        return GridMutationTypeExtensions.Parse(value?.ToString());
+    }
+}
+
 public class DatabaseStorageService
 {
     static DatabaseStorageService()
     {
         SqlMapper.AddTypeHandler(new DatabaseTypeHandler());
+        SqlMapper.AddTypeHandler(new GridMutationTypeHandler());
     }
 
     private static DatabaseStorageService? _instance;
@@ -410,6 +507,24 @@ public class DatabaseStorageService
 
             try
             {
+                await connection.ExecuteAsync("ALTER TABLE Connections ADD COLUMN FolderName TEXT DEFAULT '';");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync(@"
+                    CREATE TABLE IF NOT EXISTS ConnectionFolders (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        Name TEXT NOT NULL UNIQUE,
+                        IsExpanded INTEGER NOT NULL DEFAULT 1,
+                        CreatedAt TEXT NOT NULL
+                    );");
+            }
+            catch { }
+
+            try
+            {
                 await connection.ExecuteAsync("DELETE FROM QueryHistory WHERE ExecutedAt < datetime('now', '-30 days');");
             }
             catch { }
@@ -426,6 +541,28 @@ public class DatabaseStorageService
                         Description TEXT,
                         UpdatedAt TEXT NOT NULL
                     );");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync(@"
+                    CREATE TABLE IF NOT EXISTS GridMutationAudit (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SessionKey TEXT NOT NULL,
+                        DatabaseName TEXT NOT NULL,
+                        DatabaseType TEXT NOT NULL,
+                        TableName TEXT NOT NULL,
+                        OperationType TEXT NOT NULL,
+                        ForwardSql TEXT NOT NULL,
+                        InverseSql TEXT NOT NULL,
+                        AffectedRowCount INTEGER NOT NULL,
+                        SummaryText TEXT NOT NULL,
+                        ExecutedAt TEXT NOT NULL,
+                        IsUndone INTEGER NOT NULL DEFAULT 0,
+                        UndoneAt TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_grid_audit_session ON GridMutationAudit(SessionKey, IsUndone, Id DESC);");
             }
             catch { }
 
@@ -649,6 +786,22 @@ public class DatabaseStorageService
                 Description TEXT,
                 UpdatedAt TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS GridMutationAudit (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                SessionKey TEXT NOT NULL,
+                DatabaseName TEXT NOT NULL,
+                DatabaseType TEXT NOT NULL,
+                TableName TEXT NOT NULL,
+                OperationType TEXT NOT NULL,
+                ForwardSql TEXT NOT NULL,
+                InverseSql TEXT NOT NULL,
+                AffectedRowCount INTEGER NOT NULL,
+                SummaryText TEXT NOT NULL,
+                ExecutedAt TEXT NOT NULL,
+                IsUndone INTEGER NOT NULL DEFAULT 0,
+                UndoneAt TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_grid_audit_session ON GridMutationAudit(SessionKey, IsUndone, Id DESC);
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('Theme', 'Light', datetime('now'));
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('KeywordColor', 'Blue', datetime('now'));
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('EditorBackground', 'Default', datetime('now'));
@@ -1339,7 +1492,8 @@ public class DatabaseStorageService
             const string sql = @"
                 SELECT Id, Server, Port, DatabaseName, AuthType, COALESCE(Username, '') AS Username, 
                        COALESCE(Password, '') AS Password,
-                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt 
+                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt,
+                       COALESCE(FolderName, '') AS FolderName
                 FROM Connections 
                 WHERE Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%'
                 ORDER BY Id DESC 
@@ -1370,7 +1524,8 @@ public class DatabaseStorageService
             const string sql = @"
                 SELECT Id, Server, Port, DatabaseName, AuthType, COALESCE(Username, '') AS Username, 
                        COALESCE(Password, '') AS Password,
-                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt 
+                       COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt,
+                       COALESCE(FolderName, '') AS FolderName
                 FROM Connections 
                 WHERE Id = @id AND Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%';";
 
@@ -1380,6 +1535,89 @@ public class DatabaseStorageService
         {
             Console.WriteLine($"[DatabaseStorageService] GetConnectionByIdAsync error: {ex.Message}");
             return null;
+        }
+    }
+
+    public async Task<List<ConnectionFolderRecord>> GetConnectionFoldersAsync()
+    {
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            const string sql = "SELECT Id, Name, IsExpanded, CreatedAt FROM ConnectionFolders ORDER BY Name ASC;";
+            return (await connection.QueryAsync<ConnectionFolderRecord>(sql).ConfigureAwait(false)).ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] GetConnectionFoldersAsync error: {ex.Message}");
+            return new List<ConnectionFolderRecord>();
+        }
+    }
+
+    public async Task CreateConnectionFolderAsync(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            await connection.ExecuteAsync(@"
+                INSERT OR IGNORE INTO ConnectionFolders (Name, IsExpanded, CreatedAt)
+                VALUES (@name, 1, datetime('now'));",
+                new { name = name.Trim() });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] CreateConnectionFolderAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task DeleteConnectionFolderAsync(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            await connection.ExecuteAsync("UPDATE Connections SET FolderName = '' WHERE FolderName = @name;", new { name });
+            await connection.ExecuteAsync("DELETE FROM ConnectionFolders WHERE Name = @name;", new { name });
+            lock (_connsLock)
+            {
+                _cachedRecentConnections = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] DeleteConnectionFolderAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task MoveConnectionToFolderAsync(int connectionId, string folderName)
+    {
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            string trimmed = folderName?.Trim() ?? string.Empty;
+            if (!string.IsNullOrEmpty(trimmed))
+            {
+                await connection.ExecuteAsync(
+                    "INSERT OR IGNORE INTO ConnectionFolders (Name, IsExpanded, CreatedAt) VALUES (@name, 1, datetime('now'));",
+                    new { name = trimmed });
+            }
+            await connection.ExecuteAsync("UPDATE Connections SET FolderName = @folderName WHERE Id = @id;", new { id = connectionId, folderName = trimmed });
+            lock (_connsLock)
+            {
+                _cachedRecentConnections = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] MoveConnectionToFolderAsync error: {ex.Message}");
         }
     }
 
@@ -1723,6 +1961,23 @@ public class DatabaseStorageService
 
             string altRowsStr = await GetSettingAsync("TableShowAlternatingRowColors", "true");
             record.ShowAlternatingRowColors = altRowsStr != "false" && altRowsStr != "0";
+
+            record.UiModel = await GetSettingAsync("TableUiModel", "ExcelClassic");
+
+            string formulaStr = await GetSettingAsync("TableShowFormulaBar", "true");
+            record.ShowFormulaBar = formulaStr != "false" && formulaStr != "0";
+
+            string colLettersStr = await GetSettingAsync("TableShowExcelColumnLetters", "true");
+            record.ShowExcelColumnLetters = colLettersStr != "false" && colLettersStr != "0";
+
+            string colTypesStr = await GetSettingAsync("TableShowColumnDataTypes", "false");
+            record.ShowColumnDataTypes = colTypesStr == "true" || colTypesStr == "1";
+
+            string statusStatsStr = await GetSettingAsync("TableShowExcelStatusStats", "true");
+            record.ShowExcelStatusStats = statusStatsStr != "false" && statusStatsStr != "0";
+
+            record.StripingMode = await GetSettingAsync("TableStripingMode", "Rows");
+            record.GridLinesMode = await GetSettingAsync("TableGridLinesMode", "All");
         }
         catch (Exception ex)
         {
@@ -1737,6 +1992,7 @@ public class DatabaseStorageService
         {
             var dict = new Dictionary<string, string>
             {
+                ["TableUiModel"] = record.UiModel,
                 ["TableRowHeight"] = record.RowHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["TableHeaderHeight"] = record.HeaderHeight.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ["TableGutterWidth"] = record.GutterWidth.ToString(System.Globalization.CultureInfo.InvariantCulture),
@@ -1751,7 +2007,13 @@ public class DatabaseStorageService
                 ["TableGridLinesColor"] = record.GridLinesColor,
                 ["TableSelectionColor"] = record.SelectionColor,
                 ["TableShowGridLines"] = record.ShowGridLines ? "true" : "false",
-                ["TableShowAlternatingRowColors"] = record.ShowAlternatingRowColors ? "true" : "false"
+                ["TableShowAlternatingRowColors"] = record.ShowAlternatingRowColors ? "true" : "false",
+                ["TableShowFormulaBar"] = record.ShowFormulaBar ? "true" : "false",
+                ["TableShowExcelColumnLetters"] = record.ShowExcelColumnLetters ? "true" : "false",
+                ["TableShowColumnDataTypes"] = record.ShowColumnDataTypes ? "true" : "false",
+                ["TableShowExcelStatusStats"] = record.ShowExcelStatusStats ? "true" : "false",
+                ["TableStripingMode"] = record.StripingMode,
+                ["TableGridLinesMode"] = record.GridLinesMode
             };
             await SaveSettingsBatchAsync(dict);
         }
@@ -1759,5 +2021,124 @@ public class DatabaseStorageService
         {
             Console.WriteLine($"[DatabaseStorageService] SaveTableCustomizationAsync error: {ex.Message}");
         }
+    }
+
+    public async Task<int> RecordGridMutationAsync(GridMutationAuditRecord record)
+    {
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                INSERT INTO GridMutationAudit
+                    (SessionKey, DatabaseName, DatabaseType, TableName, OperationType, ForwardSql, InverseSql, AffectedRowCount, SummaryText, ExecutedAt, IsUndone)
+                VALUES
+                    (@SessionKey, @DatabaseName, @DatabaseType, @TableName, @OperationType, @ForwardSql, @InverseSql, @AffectedRowCount, @SummaryText, datetime('now'), 0);
+                SELECT last_insert_rowid();";
+
+            return await connection.ExecuteScalarAsync<int>(sql, new
+            {
+                record.SessionKey,
+                record.DatabaseName,
+                DatabaseType = record.DatabaseType.ToDialectString(),
+                record.TableName,
+                OperationType = record.OperationType.ToStorageString(),
+                record.ForwardSql,
+                record.InverseSql,
+                record.AffectedRowCount,
+                record.SummaryText
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] RecordGridMutationAsync error: {ex.Message}");
+            return 0;
+        }
+    }
+
+    public async Task<GridMutationAuditRecord?> GetLatestUndoableMutationAsync(string sessionKey)
+    {
+        if (string.IsNullOrWhiteSpace(sessionKey)) return null;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                SELECT Id, SessionKey, DatabaseName, DatabaseType, TableName, OperationType, ForwardSql, InverseSql, AffectedRowCount, SummaryText, ExecutedAt, IsUndone, UndoneAt
+                FROM GridMutationAudit
+                WHERE SessionKey = @sessionKey AND IsUndone = 0
+                ORDER BY Id DESC
+                LIMIT 1;";
+
+            return await connection.QueryFirstOrDefaultAsync<GridMutationAuditRecord>(sql, new { sessionKey });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] GetLatestUndoableMutationAsync error: {ex.Message}");
+            return null;
+        }
+    }
+
+    public async Task<List<GridMutationAuditRecord>> GetRecentUndoableMutationsAsync(string sessionKey, int limit = 15)
+    {
+        if (string.IsNullOrWhiteSpace(sessionKey)) return new List<GridMutationAuditRecord>();
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                SELECT Id, SessionKey, DatabaseName, DatabaseType, TableName, OperationType, ForwardSql, InverseSql, AffectedRowCount, SummaryText, ExecutedAt, IsUndone, UndoneAt
+                FROM GridMutationAudit
+                WHERE SessionKey = @sessionKey AND IsUndone = 0
+                ORDER BY Id DESC
+                LIMIT @limit;";
+
+            var rows = await connection.QueryAsync<GridMutationAuditRecord>(sql, new { sessionKey, limit });
+            return rows.ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] GetRecentUndoableMutationsAsync error: {ex.Message}");
+            return new List<GridMutationAuditRecord>();
+        }
+    }
+
+    public async Task MarkMutationUndoneAsync(int auditId)
+    {
+        if (auditId <= 0) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                UPDATE GridMutationAudit
+                SET IsUndone = 1, UndoneAt = datetime('now')
+                WHERE Id = @auditId;";
+
+            await connection.ExecuteAsync(sql, new { auditId });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] MarkMutationUndoneAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task<bool> GetSuppressDryRunSuggestionAsync()
+    {
+        string val = await GetSettingAsync("SuppressDryRunSuggestion", "false");
+        return string.Equals(val, "true", StringComparison.OrdinalIgnoreCase) || val == "1";
+    }
+
+    public async Task SaveSuppressDryRunSuggestionAsync(bool suppress)
+    {
+        await SaveSettingAsync("SuppressDryRunSuggestion", suppress ? "true" : "false");
     }
 }

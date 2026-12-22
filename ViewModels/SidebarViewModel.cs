@@ -183,14 +183,6 @@ public partial class SidebarViewModel : ViewModelBase
 
     public bool HasSearchFilter => !string.IsNullOrWhiteSpace(TableSearchFilter);
 
-    [ObservableProperty]
-    private bool _filterActiveOnly;
-
-    partial void OnFilterActiveOnlyChanged(bool value)
-    {
-        ApplyFilter();
-    }
-
     public string SearchPlaceholderText
     {
         get
@@ -224,22 +216,11 @@ public partial class SidebarViewModel : ViewModelBase
     public bool IsProcsCategory => ExplorerCategory == "Procs";
 
     [RelayCommand]
-    public async Task SelectExplorerCategory(string category)
+    public Task SelectExplorerCategory(string category)
     {
-        if (string.IsNullOrWhiteSpace(category)) return;
-        ExplorerCategory = category;
-
-        if (category == "Procs")
-        {
-            var openNodes = DatabaseNodes.Where(n => n.IsConnected && n.AllRoutineNodes.Count == 0).ToList();
-            foreach (var node in openNodes)
-            {
-                var routines = await Task.Run(() => DatabaseSessionService.Instance.GetRoutinesAsync(node.ConnectionKey));
-                node.LoadRoutines(routines, OpenProcedureNodeAsync);
-            }
-        }
-
+        ExplorerCategory = "Tables";
         ApplyFilter();
+        return Task.CompletedTask;
     }
 
     [ObservableProperty]
@@ -256,7 +237,15 @@ public partial class SidebarViewModel : ViewModelBase
 
     public ObservableCollection<DatabaseConnectionTreeNode> DatabaseNodes { get; } = new();
 
-    public ObservableCollection<DatabaseConnectionTreeNode> FilteredDatabaseNodes { get; } = new();
+    public ObservableCollection<SidebarTreeNodeBase> FilteredDatabaseNodes { get; } = new();
+
+    private readonly System.Collections.Generic.List<ConnectionFolderRecord> _connectionFolders = new();
+
+    [ObservableProperty]
+    private bool _isCreatingConnectionFolder;
+
+    [ObservableProperty]
+    private string _newConnectionFolderName = string.Empty;
 
     public ObservableCollection<TableMetadata> Tables { get; } = new();
 
@@ -334,6 +323,7 @@ public partial class SidebarViewModel : ViewModelBase
     public Action<ConnectionRecord>? RequestActivateConnection { get; set; }
     public Action<ConnectionRecord>? RequestEditConnection { get; set; }
     public Func<string, Task>? ViewTableStructureCallback { get; set; }
+    public Func<TableSchemaDetail, string, Task>? ShowTableMetadataInResultCallback { get; set; }
     public Func<string, Task>? ShowTableInDiagramCallback { get; set; }
     public Func<string, string, string, Task>? GenerateTableScriptCallback { get; set; }
     public Action<string, string, string, Action>? RequestTruncateConfirmationCallback { get; set; }
@@ -378,18 +368,16 @@ public partial class SidebarViewModel : ViewModelBase
     partial void OnSelectedTreeNodeChanged(SidebarTreeNodeBase? value)
     {
         // Clicking a database node does NOT auto-connect.
-        // Use right-click -> Connect to connect.
-        // Clicking a table node auto-generates and executes SELECT TOP 100.
-        if (value is TableTreeNode tableNode)
+        // Single-clicking a table node expands/shows its metadata; double-clicking runs the last-100 query.
+        if (value is TableTreeNode tableNode && !tableNode.IsProcedure)
         {
-            if (tableNode.IsProcedure)
+            if (ActiveTableNode != null && ActiveTableNode != tableNode)
             {
-                _ = OpenProcedureNodeAsync(tableNode);
+                ActiveTableNode.IsActive = false;
             }
-            else
-            {
-                _ = SelectTableNode(tableNode);
-            }
+            tableNode.IsActive = true;
+            ActiveTableNode = tableNode;
+            SelectedTable = tableNode.Table;
         }
     }
 
@@ -435,17 +423,46 @@ public partial class SidebarViewModel : ViewModelBase
             }
         }
 
+        // Preserve folder expanded states
+        var prevFolderExpanded = FilteredDatabaseNodes
+            .OfType<ConnectionFolderTreeNode>()
+            .ToDictionary(f => f.Name, f => f.IsExpanded, StringComparer.OrdinalIgnoreCase);
+
+        var folderNodes = new System.Collections.Generic.Dictionary<string, ConnectionFolderTreeNode>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrEmpty(filter))
+        {
+            foreach (var f in _connectionFolders)
+            {
+                bool isExp = prevFolderExpanded.TryGetValue(f.Name, out var exp) ? exp : f.IsExpanded;
+                var fn = new ConnectionFolderTreeNode(f.Name, isExp)
+                {
+                    DeleteFolderAction = DeleteConnectionFolderAsync
+                };
+                folderNodes[f.Name] = fn;
+                FilteredDatabaseNodes.Add(fn);
+            }
+        }
+
         if (string.IsNullOrEmpty(filter))
         {
             foreach (var node in DatabaseNodes)
             {
                 node.FilterObjects(null, ExplorerCategory);
-                if (FilterActiveOnly)
+                string fName = node.Record.FolderName?.Trim() ?? string.Empty;
+                if (!string.IsNullOrEmpty(fName))
                 {
-                    if (node.IsActive)
+                    if (!folderNodes.TryGetValue(fName, out var fn))
                     {
-                        FilteredDatabaseNodes.Add(node);
+                        bool isExp = prevFolderExpanded.TryGetValue(fName, out var exp) ? exp : true;
+                        fn = new ConnectionFolderTreeNode(fName, isExp)
+                        {
+                            DeleteFolderAction = DeleteConnectionFolderAsync
+                        };
+                        folderNodes[fName] = fn;
+                        FilteredDatabaseNodes.Add(fn);
                     }
+                    fn.Children.Add(node);
+                    fn.RefreshCount();
                 }
                 else
                 {
@@ -472,11 +489,6 @@ public partial class SidebarViewModel : ViewModelBase
         int totalMatchingTables = 0;
         foreach (var node in DatabaseNodes)
         {
-            if (FilterActiveOnly && !node.IsActive)
-            {
-                continue;
-            }
-
             int matchingCount = node.FilterObjects(filter, ExplorerCategory);
             bool dbMatch = node.Title.ToLowerInvariant().Contains(filter) ||
                            node.DatabaseType.ToDialectString().ToLowerInvariant().Contains(filter) ||
@@ -488,11 +500,74 @@ public partial class SidebarViewModel : ViewModelBase
                 totalMatchingTables += matchingCount;
                 node.IsExpanded = true;
                 if (node.TablesFolder != null) node.TablesFolder.IsExpanded = true;
-                FilteredDatabaseNodes.Add(node);
+
+                string fName = node.Record.FolderName?.Trim() ?? string.Empty;
+                if (!string.IsNullOrEmpty(fName))
+                {
+                    if (!folderNodes.TryGetValue(fName, out var fn))
+                    {
+                        fn = new ConnectionFolderTreeNode(fName, isExpanded: true)
+                        {
+                            DeleteFolderAction = DeleteConnectionFolderAsync
+                        };
+                        folderNodes[fName] = fn;
+                        FilteredDatabaseNodes.Add(fn);
+                    }
+                    fn.IsExpanded = true;
+                    fn.Children.Add(node);
+                    fn.RefreshCount();
+                }
+                else
+                {
+                    FilteredDatabaseNodes.Add(node);
+                }
             }
         }
 
         StatusText = $"{totalMatchingTables} matching item(s)";
+    }
+
+    [RelayCommand]
+    public void BeginCreateConnectionFolder()
+    {
+        NewConnectionFolderName = string.Empty;
+        IsCreatingConnectionFolder = true;
+    }
+
+    [RelayCommand]
+    public void CancelCreateConnectionFolder()
+    {
+        IsCreatingConnectionFolder = false;
+        NewConnectionFolderName = string.Empty;
+    }
+
+    [RelayCommand]
+    public async Task ConfirmCreateConnectionFolderAsync()
+    {
+        string name = NewConnectionFolderName?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(name))
+        {
+            CancelCreateConnectionFolder();
+            return;
+        }
+
+        await DatabaseStorageService.Instance.CreateConnectionFolderAsync(name);
+        IsCreatingConnectionFolder = false;
+        NewConnectionFolderName = string.Empty;
+        await RefreshAsync();
+    }
+
+    public async Task DeleteConnectionFolderAsync(ConnectionFolderTreeNode? folder)
+    {
+        if (folder == null) return;
+        await DatabaseStorageService.Instance.DeleteConnectionFolderAsync(folder.Name);
+        await RefreshAsync();
+    }
+
+    public async Task MoveConnectionToFolderAsync(int connectionId, string targetFolder)
+    {
+        await DatabaseStorageService.Instance.MoveConnectionToFolderAsync(connectionId, targetFolder);
+        await RefreshAsync();
     }
 
     private void WireDatabaseNodeCallbacks(DatabaseConnectionTreeNode node)
@@ -504,7 +579,8 @@ public partial class SidebarViewModel : ViewModelBase
         node.DeleteAction = DeleteDatabaseNodeAsync;
         node.ExpandConnectAction = ConnectDatabaseNodeAsync;
 
-        node.OpenTableDataAction = SelectTableNode;
+        node.OpenTableDataAction = ExecuteTableLast100Async;
+        node.LoadMetadataAction = LoadTableMetadataNodeAsync;
         node.ViewStructureAction = async t =>
         {
             if (ViewTableStructureCallback != null)
@@ -593,8 +669,15 @@ public partial class SidebarViewModel : ViewModelBase
         IsLoading = true;
         try
         {
-            // Load saved connections from SQLite
-            var conns = (await DatabaseStorageService.Instance.GetRecentConnectionsAsync())
+            // Load saved connections & connection folders from SQLite
+            var foldersTask = DatabaseStorageService.Instance.GetConnectionFoldersAsync();
+            var connsTask = DatabaseStorageService.Instance.GetRecentConnectionsAsync();
+            await Task.WhenAll(foldersTask, connsTask);
+
+            _connectionFolders.Clear();
+            _connectionFolders.AddRange(await foldersTask);
+
+            var conns = (await connsTask)
                 .Where(c => !c.Server.Contains("quell", StringComparison.OrdinalIgnoreCase) && !c.DatabaseName.Contains("quell", StringComparison.OrdinalIgnoreCase) && !c.Server.Contains("fdb_studio", StringComparison.OrdinalIgnoreCase) && !c.DatabaseName.Contains("fdb_studio", StringComparison.OrdinalIgnoreCase))
                 .ToList();
             SavedConnections.Clear();
@@ -640,7 +723,7 @@ public partial class SidebarViewModel : ViewModelBase
                 if (isOpen)
                 {
                     var dbTables = await Task.Run(() => DatabaseSessionService.Instance.GetTablesAsync(key));
-                    existing.LoadTables(dbTables, SelectTableNode);
+                    existing.LoadTables(dbTables, ExecuteTableLast100Async);
                     if (ExplorerCategory == "Procs")
                     {
                         var routines = await Task.Run(() => DatabaseSessionService.Instance.GetRoutinesAsync(key));
@@ -756,7 +839,7 @@ public partial class SidebarViewModel : ViewModelBase
                     }
 
                     var tables = await DatabaseSessionService.Instance.GetTablesAsync(node.ConnectionKey);
-                    node.LoadTables(tables, SelectTableNode);
+                    node.LoadTables(tables, ExecuteTableLast100Async);
                     node.IsExpanded = true;
                     node.Subtitle = $"{tables.Count} table(s) found";
 
@@ -820,7 +903,7 @@ public partial class SidebarViewModel : ViewModelBase
             node.IsExpanded = true;
 
             var tables = await DatabaseSessionService.Instance.GetTablesAsync(node.ConnectionKey);
-            node.LoadTables(tables, SelectTableNode);
+            node.LoadTables(tables, ExecuteTableLast100Async);
 
             IsConnected = true;
             ConnectionTitle = node.Title;
@@ -894,7 +977,7 @@ public partial class SidebarViewModel : ViewModelBase
         if (node.IsConnected)
         {
             var tables = await DatabaseSessionService.Instance.GetTablesAsync(node.ConnectionKey);
-            node.LoadTables(tables, SelectTableNode);
+            node.LoadTables(tables, ExecuteTableLast100Async);
             if (node.IsActive)
             {
                 Tables.Clear();
@@ -952,7 +1035,83 @@ public partial class SidebarViewModel : ViewModelBase
 
         try
         {
-            if (ActiveTableNode != null)
+            if (ActiveTableNode != null && ActiveTableNode != node)
+            {
+                ActiveTableNode.IsActive = false;
+            }
+
+            node.IsActive = true;
+            ActiveTableNode = node;
+            SelectedTable = node.Table;
+            SelectedTreeNode = node;
+
+            if (!node.IsProcedure)
+            {
+                node.IsExpanded = !node.IsExpanded;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[SidebarViewModel] SelectTableNode error: {ex.Message}");
+        }
+    }
+
+    public async Task LoadTableMetadataNodeAsync(TableTreeNode? node)
+    {
+        if (node == null || node.IsProcedure) return;
+
+        try
+        {
+            if (!node.DatabaseNode.IsConnected)
+            {
+                await ConnectDatabaseNodeAsync(node.DatabaseNode);
+            }
+
+            var schema = await DatabaseMetadataService.Instance
+                .GetTableSchemaAsync(node.FullName, node.DatabaseNode.ConnectionKey);
+            node.PopulateMetadata(schema);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[SidebarViewModel] LoadTableMetadataNodeAsync error: {ex.Message}");
+            node.PopulateMetadata(null);
+        }
+    }
+
+    public async Task OpenTableMetadataGroupAsync(TableMetadataGroupNode? groupNode)
+    {
+        if (groupNode == null) return;
+
+        try
+        {
+            var tableNode = groupNode.ParentTable;
+            if (!tableNode.DatabaseNode.IsConnected || !tableNode.DatabaseNode.IsActive)
+            {
+                await ConnectDatabaseNodeAsync(tableNode.DatabaseNode);
+            }
+
+            var schema = tableNode.CachedSchema ?? await DatabaseMetadataService.Instance
+                .GetTableSchemaAsync(tableNode.FullName, tableNode.DatabaseNode.ConnectionKey);
+
+            if (schema != null && ShowTableMetadataInResultCallback != null)
+            {
+                await ShowTableMetadataInResultCallback.Invoke(schema, groupNode.GroupType);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[SidebarViewModel] OpenTableMetadataGroupAsync error: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    public async Task ExecuteTableLast100Async(TableTreeNode? node)
+    {
+        if (node == null) return;
+
+        try
+        {
+            if (ActiveTableNode != null && ActiveTableNode != node)
             {
                 ActiveTableNode.IsActive = false;
             }
@@ -969,9 +1128,21 @@ public partial class SidebarViewModel : ViewModelBase
 
             var dbType = node.DatabaseNode.DatabaseType;
             string formattedTable = QueryResultTableViewModel.FormatIdentifier(node.FullName, dbType);
+
+            var schema = node.CachedSchema ?? await DatabaseMetadataService.Instance
+                .GetTableSchemaAsync(node.FullName, node.DatabaseNode.ConnectionKey);
+
+            string orderClause = string.Empty;
+            if (schema != null && schema.PrimaryKeyColumns.Count > 0)
+            {
+                string pkOrder = string.Join(", ", schema.PrimaryKeyColumns.Select(pk =>
+                    $"{QueryResultTableViewModel.FormatIdentifier(pk, dbType)} DESC"));
+                orderClause = $" ORDER BY {pkOrder}";
+            }
+
             string query = dbType == Quell.Services.DatabaseProviders.DatabaseType.MSSQL
-                ? $"SELECT TOP 100 * FROM {formattedTable};"
-                : $"SELECT * FROM {formattedTable} LIMIT 100;";
+                ? $"SELECT TOP 100 * FROM {formattedTable}{orderClause};"
+                : $"SELECT * FROM {formattedTable}{orderClause} LIMIT 100;";
 
             InsertQueryToEditor?.Invoke(query);
             if (ExecuteQueryInEditor != null)
@@ -981,14 +1152,14 @@ public partial class SidebarViewModel : ViewModelBase
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[SidebarViewModel] SelectTableNode error: {ex.Message}");
+            Console.WriteLine($"[SidebarViewModel] ExecuteTableLast100Async error: {ex.Message}");
         }
     }
 
     [RelayCommand]
     public async Task ExecuteTableNodeAsync(TableTreeNode? node)
     {
-        await SelectTableNode(node);
+        await ExecuteTableLast100Async(node);
     }
 
     [RelayCommand]

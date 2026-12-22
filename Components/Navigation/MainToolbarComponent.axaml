@@ -30,6 +30,27 @@
                 </StackPanel>
             </Button>
 
+            <!-- Blast-Radius Dry Run Button (Opens Safe Isolated Dry Run Modal) -->
+            <Button Background="{DynamicResource AppWarningBackgroundBrush}"
+                    BorderBrush="{DynamicResource AppWarningBorderBrush}"
+                    BorderThickness="1"
+                    Foreground="{DynamicResource AppWarningForegroundBrush}"
+                    FontWeight="SemiBold"
+                    FontSize="11"
+                    CornerRadius="4"
+                    MinHeight="24"
+                    Padding="9,3"
+                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenDryRunModalCommand}"
+                    ToolTip.Tip="Dry Run: Preview query in a safe, isolated condition before committing (Shift+F5)">
+                <i:Interaction.Behaviors>
+                    <b:GpuButtonPressBehavior PressScale="0.93"/>
+                </i:Interaction.Behaviors>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <ic:SymbolIcon Symbol="ShieldCheckmark" FontSize="12" VerticalAlignment="Center"/>
+                    <TextBlock Text="Dry Run" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+
             <!-- New Query Tab Button with GPU Press Behavior -->
             <Button Classes="classic-tool-btn"
                     Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).Editor.AddTabCommand}"

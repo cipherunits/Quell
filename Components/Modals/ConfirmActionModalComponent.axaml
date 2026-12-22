@@ -89,6 +89,11 @@
                                 Content="Cancel" 
                                 Command="{Binding CancelCommand}"/>
 
+                        <Button Classes="classic-tool-btn"
+                                Content="{Binding SecondaryButtonText}"
+                                Command="{Binding SecondaryActionCommand}"
+                                IsVisible="{Binding HasSecondaryAction}"/>
+
                         <Button Classes="quell-btn-danger"
                                 Padding="16,6"
                                 Content="{Binding ConfirmButtonText}" 

@@ -261,13 +261,12 @@ sealed class Program
             qrmComp.ConfigureGridContextMenu(dataMenuBuilder, dataCtxTarget);
             var dataMenu = dataMenuBuilder.Inner.Build();
             var dataMenuItems = dataMenu.Items.OfType<Avalonia.Controls.MenuItem>().ToList();
-            if (dataMenuItems.Count != 3 ||
+            if (dataMenuItems.Count != 2 ||
                 !Equals(dataMenuItems[0].Header, "Edit Cell") ||
                 !Equals(dataMenuItems[1].Header, "Copy") ||
-                !Equals(dataMenuItems[2].Header, "Paste") ||
                 !dataMenuItems.All(m => m.IsEnabled))
             {
-                throw new Exception("Data cell context menu must have 3 enabled items in exact order: Edit Cell, Copy, Paste!");
+                throw new Exception("Data cell context menu must have 2 enabled items in exact order: Edit Cell, Copy!");
             }
             if (!Avalonia.Application.Current!.TryFindResource(typeof(Avalonia.Controls.ContextMenu), out var ctxTheme) ||
                 ctxTheme is not Avalonia.Styling.ControlTheme resolvedCtxTheme)
@@ -288,12 +287,12 @@ sealed class Program
             qrmComp.ConfigureGridContextMenu(gutterMenuBuilder, gutterCtxTarget);
             var gutterMenu = gutterMenuBuilder.Inner.Build();
             var gutterMenuItems = gutterMenu.Items.OfType<Avalonia.Controls.MenuItem>().ToList();
-            if (gutterMenuItems[0].IsEnabled || !gutterMenuItems[1].IsEnabled || gutterMenuItems[2].IsEnabled)
+            if (gutterMenuItems[0].IsEnabled || !gutterMenuItems[1].IsEnabled)
             {
-                throw new Exception("ROW # gutter context menu must disable Edit Cell & Paste while keeping Copy enabled!");
+                throw new Exception("ROW # gutter context menu must disable Edit Cell while keeping Copy enabled!");
             }
             qrmComp.DataContext = null;
-            Console.WriteLine("[Success] ContextMenuService, FK cell unification & 3-item Query Result menu verified!");
+            Console.WriteLine("[Success] ContextMenuService, FK cell unification & 2-item Query Result menu (Paste removed) verified!");
 
             // 5. Test Modal Dialogs Lifecycle & Triggers
             Console.WriteLine("\n[Action] Verifying Modal Dialogs Lifecycle...");
@@ -673,14 +672,30 @@ sealed class Program
                 throw new Exception("ThemeService failed to dynamically update CurrentTableCustomization!");
             }
 
+            // Test UI Model switching & Excel settings persistence
+            vm.SettingsModal.ApplyTableUiModel("MinimalistFlat");
+            vm.SettingsModal.SetTableStripingMode("Columns");
+            vm.SettingsModal.SetTableGridLinesMode("Horizontal");
+            vm.SettingsModal.TableShowColumnDataTypes = true;
+            await vm.SettingsModal.SaveAsync();
+
+            var savedUiModelCustom = await Quell.Services.DatabaseStorageService.Instance.GetTableCustomizationAsync();
+            if (savedUiModelCustom.UiModel != "MinimalistFlat" ||
+                savedUiModelCustom.StripingMode != "Columns" ||
+                savedUiModelCustom.GridLinesMode != "Horizontal" ||
+                !savedUiModelCustom.ShowColumnDataTypes)
+            {
+                throw new Exception("Table UI model and Excel feature settings failed to persist to SQLite!");
+            }
+
             // Test Reset Table Customization
             await vm.SettingsModal.OpenAsync();
             vm.SettingsModal.ResetTableCustomization();
             await vm.SettingsModal.SaveAsync();
 
             var resetTableCustom = await Quell.Services.DatabaseStorageService.Instance.GetTableCustomizationAsync();
-            Console.WriteLine($"SQLite Restored Table Customization: RowHeight={resetTableCustom.RowHeight}, FontSize={resetTableCustom.FontSize}, TableBg={resetTableCustom.TableBackground}");
-            if (resetTableCustom.RowHeight != 20.0 || resetTableCustom.FontSize != 11.0 || resetTableCustom.TableBackground != "Default")
+            Console.WriteLine($"SQLite Restored Table Customization: RowHeight={resetTableCustom.RowHeight}, FontSize={resetTableCustom.FontSize}, TableBg={resetTableCustom.TableBackground}, UiModel={resetTableCustom.UiModel}");
+            if (resetTableCustom.RowHeight != 20.0 || resetTableCustom.FontSize != 11.0 || resetTableCustom.TableBackground != "Default" || resetTableCustom.UiModel != "ExcelClassic")
             {
                 throw new Exception("Reset table customization failed to restore defaults!");
             }
@@ -1138,21 +1153,39 @@ sealed class Program
                 throw new Exception($"Expected TableName 'Users', got '{tableItem?.TableName}'!");
             }
 
-            // Test clicking table node: Automatically generates TOP 100 query, executes it and populates TOP 100 items into table
+            // Test single-clicking table node: Expands table metadata leaf nodes (Columns, Indexes, Foreign Keys)
             await vm.Sidebar.SelectTableNode(tableItem);
-            Console.WriteLine($"Editor text after clicking table: {vm.Editor.SelectedTab!.Text}");
-            Console.WriteLine($"Auto-executed Table Rows Count: {vm.SampleQueryResult.TotalRows}, Footer.IsVisible: {vm.Footer.IsVisible}");
-            if (!vm.Editor.SelectedTab.Text.Contains("Users") || !vm.Editor.SelectedTab.Text.Contains("100"))
+            await vm.Sidebar.LoadTableMetadataNodeAsync(tableItem);
+            if (!tableItem.IsExpanded || tableItem.Children.Count < 3)
             {
-                throw new Exception("Clicking table in tree failed to generate TOP/LIMIT 100 query in editor!");
+                throw new Exception("Single-clicking table node must expand metadata group leaves (Columns, Indexes, Foreign Keys)!");
+            }
+            var colsGroup = tableItem.Children.OfType<Quell.ViewModels.TableMetadataGroupNode>().FirstOrDefault(g => g.GroupType == "Columns");
+            if (colsGroup == null || colsGroup.Children.Count != 0)
+            {
+                throw new Exception("Columns metadata group must be a leaf node with no nested sub-items in sidebar!");
+            }
+            await vm.Sidebar.OpenTableMetadataGroupAsync(colsGroup);
+            if (vm.SampleQueryResult.TotalRows != 2 || vm.SampleQueryResult.Rows[0]["ColumnName"] != "Id")
+            {
+                throw new Exception("Clicking Columns metadata group failed to display table columns in QueryResultTable!");
+            }
+
+            // Test double-clicking table node: Automatically generates Last-100 query (ORDER BY PK DESC), executes it and populates items into table
+            await vm.Sidebar.ExecuteTableLast100Async(tableItem);
+            Console.WriteLine($"Editor text after double-clicking table: {vm.Editor.SelectedTab!.Text}");
+            Console.WriteLine($"Auto-executed Table Rows Count: {vm.SampleQueryResult.TotalRows}, Footer.IsVisible: {vm.Footer.IsVisible}");
+            if (!vm.Editor.SelectedTab.Text.Contains("Users") || !vm.Editor.SelectedTab.Text.Contains("100") || !vm.Editor.SelectedTab.Text.Contains("DESC"))
+            {
+                throw new Exception("Double-clicking table in tree failed to generate Last-100 (DESC) query in editor!");
             }
             if (vm.SampleQueryResult.TotalRows != 2)
             {
                 throw new Exception($"Expected 2 rows from auto-executed table query, got {vm.SampleQueryResult.TotalRows}!");
             }
-            if (vm.SampleQueryResult.Rows[0]["Name"] != "Alice" || vm.SampleQueryResult.Rows[1]["Name"] != "Bob")
+            if (vm.SampleQueryResult.Rows[0]["Name"] != "Bob" || vm.SampleQueryResult.Rows[1]["Name"] != "Alice")
             {
-                throw new Exception("Auto-executed table query returned unexpected row data!");
+                throw new Exception("Auto-executed Last-100 table query returned unexpected row order/data!");
             }
 
             // Verify Active/Highlighted state on clicked TableTreeNode
@@ -2740,17 +2773,10 @@ sealed class Program
             }
 
             await vm.Sidebar.RefreshAsync();
-            await vm.Sidebar.SelectExplorerCategory("Views");
-            if (vm.Sidebar.ExplorerCategory != "Views" ||
-                !vm.Sidebar.FilteredTables.Any(t => string.Equals(t.TableName, "v_staff_overview", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new Exception($"Explorer 'Views' filter failed to surface 'v_staff_overview'! Count={vm.Sidebar.FilteredTables.Count}");
-            }
-            await vm.Sidebar.SelectExplorerCategory("Tables");
             if (vm.Sidebar.ExplorerCategory != "Tables" ||
                 !vm.Sidebar.FilteredTables.Any(t => string.Equals(t.TableName, "StaffMembers", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new Exception("Explorer 'Tables' filter failed to restore 'StaffMembers'!");
+                throw new Exception("Explorer 'Tables' filter failed to surface 'StaffMembers'!");
             }
             var sampleTreeNode = new Quell.ViewModels.DatabaseConnectionTreeNode(new Quell.Services.ConnectionRecord
             {
@@ -2758,17 +2784,35 @@ sealed class Program
                 DatabaseName = "verify_tree",
                 Server = metaDbPath
             }) { IsConnected = true };
-            sampleTreeNode.LoadTables(vm.Sidebar.Tables.ToList(), vm.Sidebar.SelectTableNode);
-            sampleTreeNode.FilterObjects(null, "Views");
-            if (sampleTreeNode.TablesFolder == null ||
-                !sampleTreeNode.TablesFolder.Children.OfType<Quell.ViewModels.TableTreeNode>().Any(c => string.Equals(c.TableName, "v_staff_overview", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new Exception("DatabaseConnectionTreeNode.FilterObjects('Views') failed to isolate views!");
-            }
+            sampleTreeNode.LoadTables(vm.Sidebar.Tables.ToList(), vm.Sidebar.ExecuteTableLast100Async);
             sampleTreeNode.FilterObjects(null, "Tables");
-            if (!sampleTreeNode.TablesFolder.Children.OfType<Quell.ViewModels.TableTreeNode>().Any(c => string.Equals(c.TableName, "StaffMembers", StringComparison.OrdinalIgnoreCase)))
+            if (sampleTreeNode.TablesFolder == null ||
+                !sampleTreeNode.TablesFolder.Children.OfType<Quell.ViewModels.TableTreeNode>().Any(c => string.Equals(c.TableName, "StaffMembers", StringComparison.OrdinalIgnoreCase)))
             {
                 throw new Exception("DatabaseConnectionTreeNode.FilterObjects('Tables') failed to restore tables!");
+            }
+
+            // Test Explorer Database Folders & Drag-Drop Move
+            vm.Sidebar.BeginCreateConnectionFolder();
+            vm.Sidebar.NewConnectionFolderName = "ProdFolder";
+            await vm.Sidebar.ConfirmCreateConnectionFolderAsync();
+            var prodFolder = vm.Sidebar.FilteredDatabaseNodes.OfType<Quell.ViewModels.ConnectionFolderTreeNode>()
+                .FirstOrDefault(f => f.Name == "ProdFolder");
+            if (prodFolder == null)
+            {
+                throw new Exception("ConnectionFolderTreeNode 'ProdFolder' was not created in FilteredDatabaseNodes!");
+            }
+            var firstDbNode = vm.Sidebar.DatabaseNodes.FirstOrDefault(d => d.Record.Id > 0);
+            if (firstDbNode != null)
+            {
+                await vm.Sidebar.MoveConnectionToFolderAsync(firstDbNode.Record.Id, "ProdFolder");
+                prodFolder = vm.Sidebar.FilteredDatabaseNodes.OfType<Quell.ViewModels.ConnectionFolderTreeNode>()
+                    .FirstOrDefault(f => f.Name == "ProdFolder");
+                if (prodFolder == null || !prodFolder.Children.OfType<Quell.ViewModels.DatabaseConnectionTreeNode>().Any(c => c.Record.Id == firstDbNode.Record.Id))
+                {
+                    throw new Exception("Moving database connection into 'ProdFolder' failed!");
+                }
+                await vm.Sidebar.DeleteConnectionFolderAsync(prodFolder);
             }
 
             // Test Loading transition & ColumnsChanged population while Footer starts collapsed
@@ -3057,6 +3101,224 @@ sealed class Program
                 try { System.IO.File.Delete(pasteDbPath); } catch { }
             }
             Console.WriteLine("[Success] Right-Click ContextMenuService, Unified Cell Menu & Option C Paste verification passed!");
+
+            // G. Verify Blast-Radius Dry Run (Transactional + No-Lock) & Grid Time-Machine Undo
+            Console.WriteLine("\n[Action] Verifying Blast-Radius Dry Run & Grid Time-Machine...");
+            string dryDbPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "quell_dryrun_verify.db");
+            if (System.IO.File.Exists(dryDbPath))
+            {
+                try { System.IO.File.Delete(dryDbPath); } catch { }
+            }
+            var dryConfig = new Quell.Services.DatabaseProviders.DatabaseConnectionConfig
+            {
+                DatabaseType = Quell.Services.DatabaseProviders.DatabaseType.SQLite,
+                FilePath = dryDbPath
+            };
+            var dryConn = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ConnectAsync(dryConfig);
+            if (!dryConn.Success)
+            {
+                throw new Exception($"Failed to connect dry-run verify SQLite DB: {dryConn.Message}");
+            }
+            await vm.RefreshAvailableDatabasesAsync();
+            var dryTarget = vm.AvailableTargetDatabases.FirstOrDefault(d => d.Key == dryConfig.ConnectionKey);
+            if (dryTarget != null) vm.SelectedTargetDatabase = dryTarget;
+
+            string setupDrySql = @"
+                PRAGMA foreign_keys = ON;
+                CREATE TABLE Users (Id INTEGER PRIMARY KEY, Name TEXT NOT NULL, Role TEXT NOT NULL);
+                CREATE TABLE Orders (Id INTEGER PRIMARY KEY, UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE, Total REAL NOT NULL);
+                CREATE TABLE OrderItems (Id INTEGER PRIMARY KEY, OrderId INTEGER NOT NULL REFERENCES Orders(Id) ON DELETE CASCADE, Sku TEXT NOT NULL);
+                CREATE TABLE AuditLogs (Id INTEGER PRIMARY KEY, UserId INTEGER NOT NULL REFERENCES Users(Id) ON DELETE NO ACTION, Note TEXT NOT NULL);
+                INSERT INTO Users (Id, Name, Role) VALUES (1, 'Alice', 'Admin'), (2, 'Bob', 'User');
+                INSERT INTO Orders (Id, UserId, Total) VALUES (10, 1, 99.5), (11, 1, 40.0);
+                INSERT INTO OrderItems (Id, OrderId, Sku) VALUES (100, 10, 'SKU-A'), (101, 10, 'SKU-B'), (102, 11, 'SKU-C');
+                INSERT INTO AuditLogs (Id, UserId, Note) VALUES (200, 2, 'Protected');";
+            var setupDryRes = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync(setupDrySql, dryConfig.ConnectionKey);
+            if (!setupDryRes.Success)
+            {
+                throw new Exception($"Failed to setup Dry Run verify schema: {setupDryRes.Message}");
+            }
+
+            // G1. Transactional Dry Run DELETE with cascade + Rollback
+            vm.IsDryRunNoLock = false;
+            vm.Editor.SelectedTab!.Text = "DELETE FROM Users WHERE Id = 1;";
+            await vm.ExecuteDryRun();
+            if (!vm.ImpactPreview.HasReport || !vm.ImpactPreview.IsPendingTransaction || vm.ImpactPreview.IsBlockedOrError)
+            {
+                throw new Exception($"Expected pending Dry Run transaction! Details='{vm.ImpactPreview.DetailsMessage}'");
+            }
+            var ordersChip = vm.ImpactPreview.ImpactedTables.FirstOrDefault(t => t.TableName.Equals("Orders", StringComparison.OrdinalIgnoreCase));
+            var itemsChip = vm.ImpactPreview.ImpactedTables.FirstOrDefault(t => t.TableName.Equals("OrderItems", StringComparison.OrdinalIgnoreCase));
+            if (ordersChip?.AffectedRowCount != 2 || itemsChip?.AffectedRowCount != 3 ||
+                ordersChip.ImpactRole != Quell.Services.DryRun.BlastRadiusImpactRole.Cascade)
+            {
+                throw new Exception($"Expected cascade counts Orders=2 (Cascade), OrderItems=3; got Orders={ordersChip?.AffectedRowCount} ({ordersChip?.ImpactRole}), OrderItems={itemsChip?.AffectedRowCount}");
+            }
+            await vm.ImpactPreview.RollbackCommand.ExecuteAsync(null);
+            var afterRollbackUsers = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync("SELECT COUNT(*) FROM Users;", dryConfig.ConnectionKey);
+            if (afterRollbackUsers.Rows[0][afterRollbackUsers.ColumnNames[0]] != "2")
+            {
+                throw new Exception("Dry Run Rollback did not restore Users count to 2!");
+            }
+
+            // G2. Blocked DELETE due to NO ACTION FK on AuditLogs
+            vm.Editor.SelectedTab!.Text = "DELETE FROM Users WHERE Id = 2;";
+            await vm.ExecuteDryRun();
+            if (!vm.ImpactPreview.IsBlockedOrError || vm.ImpactPreview.IsPendingTransaction)
+            {
+                throw new Exception("Expected DELETE on User 2 (referenced by AuditLogs NO ACTION) to be blocked & auto-rolled back!");
+            }
+
+            // G3. Open DryRunModal -> toggle No-Lock -> confirm UPDATE preview (zero transaction lock)
+            vm.Editor.SelectedTab!.Text = "UPDATE Users SET Name = 'Bob Updated' WHERE Id = 2;";
+            vm.OpenDryRunModalCommand.Execute(null);
+            if (!vm.DryRunModal.IsOpen || !vm.DryRunModal.QueryText.Contains("Bob Updated") || vm.DryRunModal.IsNoLockEstimate ||
+                vm.DryRunModal.DatabaseType != Quell.Services.DatabaseProviders.DatabaseType.SQLite)
+            {
+                throw new Exception("Expected DryRunModal to open with editor SQL, SQLite dialect, and No-Lock unchecked by default!");
+            }
+            vm.DryRunModal.IsNoLockEstimate = true;
+            await vm.DryRunModal.ConfirmCommand.ExecuteAsync(null);
+            if (vm.DryRunModal.IsOpen || !vm.ImpactPreview.HasReport || !vm.ImpactPreview.IsNoLockEstimate || vm.ImpactPreview.IsPendingTransaction)
+            {
+                throw new Exception("Expected DryRunModal Confirm to close modal and produce No-Lock Estimate report with no open transaction!");
+            }
+            vm.IsDryRunNoLock = false;
+            await vm.ImpactPreview.RollbackCommand.ExecuteAsync(null);
+
+            // G4. Transactional Dry Run DELETE + Commit
+            vm.Editor.SelectedTab!.Text = "DELETE FROM Users WHERE Id = 1;";
+            await vm.ExecuteDryRun();
+            await vm.ImpactPreview.CommitCommand.ExecuteAsync(null);
+            var afterCommitOrders = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync("SELECT COUNT(*) FROM Orders;", dryConfig.ConnectionKey);
+            if (afterCommitOrders.Rows[0][afterCommitOrders.ColumnNames[0]] != "0")
+            {
+                throw new Exception($"Expected Orders to be 0 after committing cascade DELETE, got {afterCommitOrders.Rows[0][afterCommitOrders.ColumnNames[0]]}");
+            }
+
+            // G5. Grid Time-Machine: Edit Cell -> Undo Last DB Edit
+            vm.Editor.SelectedTab!.Text = "SELECT * FROM Users ORDER BY Id;";
+            await vm.ExecuteQuery();
+            var uRow = vm.SampleQueryResult.Rows[0];
+            vm.SampleQueryResult.OpenEditCell(uRow, "Name");
+            vm.SampleQueryResult.EditCellModal.NewValue = "Bob TimeMachine";
+            await vm.SampleQueryResult.EditCellModal.ExecuteAndSaveAsync();
+            if (!vm.SampleQueryResult.CanUndoLastDbEdit)
+            {
+                throw new Exception("Expected CanUndoLastDbEdit == true after EditCellModal save!");
+            }
+            var latestEditAudit = await Quell.Services.DatabaseStorageService.Instance.GetLatestUndoableMutationAsync(dryConfig.ConnectionKey);
+            if (latestEditAudit == null || latestEditAudit.OperationType != Quell.Services.GridMutationType.Update)
+            {
+                throw new Exception($"Expected GridMutationAudit OperationType == Update, got {latestEditAudit?.OperationType}");
+            }
+            await vm.SampleQueryResult.UndoLastDbEditCommand.ExecuteAsync(null);
+            var afterUndoEdit = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync("SELECT Name FROM Users WHERE Id = 2;", dryConfig.ConnectionKey);
+            if (afterUndoEdit.Rows[0]["Name"] != "Bob")
+            {
+                throw new Exception($"Expected Time-Machine Undo to restore Name='Bob', got '{afterUndoEdit.Rows[0]["Name"]}'");
+            }
+
+            // G6. Grid Time-Machine: Delete Row -> Undo Last DB Edit (re-INSERT)
+            await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync("DELETE FROM AuditLogs;", dryConfig.ConnectionKey);
+            vm.Editor.SelectedTab!.Text = "SELECT * FROM Users ORDER BY Id;";
+            await vm.ExecuteQuery();
+            var delRow = vm.SampleQueryResult.Rows[0];
+            await vm.SampleQueryResult.ExecuteDeleteAsync(delRow, vm.SampleQueryResult.BuildDeleteQuery(delRow));
+            var latestDelAudit = await Quell.Services.DatabaseStorageService.Instance.GetLatestUndoableMutationAsync(dryConfig.ConnectionKey);
+            if (latestDelAudit == null || latestDelAudit.OperationType != Quell.Services.GridMutationType.Delete)
+            {
+                throw new Exception($"Expected GridMutationAudit OperationType == Delete, got {latestDelAudit?.OperationType}");
+            }
+            var afterDelCount = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync("SELECT COUNT(*) FROM Users;", dryConfig.ConnectionKey);
+            if (afterDelCount.Rows[0][afterDelCount.ColumnNames[0]] != "0")
+            {
+                throw new Exception($"Expected Users count=0 after grid row delete, got {afterDelCount.Rows[0][afterDelCount.ColumnNames[0]]}!");
+            }
+            await vm.SampleQueryResult.UndoLastDbEditCommand.ExecuteAsync(null);
+            var afterUndoDelCount = await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.ExecuteQueryAsync("SELECT COUNT(*) FROM Users;", dryConfig.ConnectionKey);
+            if (afterUndoDelCount.Rows[0][afterUndoDelCount.ColumnNames[0]] != "1")
+            {
+                throw new Exception($"Expected Time-Machine Undo of DELETE to restore User 2 (count=1), got {afterUndoDelCount.Rows[0][afterUndoDelCount.ColumnNames[0]]}");
+            }
+
+            // G7. Manual Run (F5) Dry Run suggestion modal + "Don't show again" SQLite persistence
+            vm.SuppressDryRunSuggestion = false;
+            await Quell.Services.DatabaseStorageService.Instance.SaveSuppressDryRunSuggestionAsync(false);
+            vm.Editor.SelectedTab!.Text = "UPDATE Users SET Role = 'SuperAdmin' WHERE Id = 2;";
+            await vm.ExecuteQuery();
+            if (!vm.DryRunModal.IsOpen || !vm.DryRunModal.IsSuggestionMode)
+            {
+                throw new Exception("Expected manual Run (F5) on UPDATE to open DryRunModal in suggestion mode!");
+            }
+            vm.DryRunModal.DontShowAgain = true;
+            await vm.DryRunModal.RunDirectlyCommand.ExecuteAsync(null);
+            if (!vm.SuppressDryRunSuggestion || !(await Quell.Services.DatabaseStorageService.Instance.GetSuppressDryRunSuggestionAsync()))
+            {
+                throw new Exception("Expected DontShowAgain to persist SuppressDryRunSuggestion=true in SQLite!");
+            }
+            // Next manual UPDATE must run directly without opening DryRunModal
+            vm.Editor.SelectedTab!.Text = "UPDATE Users SET Role = 'User' WHERE Id = 2;";
+            await vm.ExecuteQuery();
+            if (vm.DryRunModal.IsOpen)
+            {
+                throw new Exception("Expected manual UPDATE to bypass DryRunModal after DontShowAgain was selected!");
+            }
+            // Restore clean default for future runs
+            vm.SuppressDryRunSuggestion = false;
+            await Quell.Services.DatabaseStorageService.Instance.SaveSuppressDryRunSuggestionAsync(false);
+
+            // G8. Connected Undo when SelectedTargetDatabase is null (falls back to ActiveSession)
+            vm.Editor.SelectedTab!.Text = "SELECT * FROM Users ORDER BY Id;";
+            await vm.ExecuteQuery();
+            vm.SelectedTargetDatabase = null;
+            vm.SampleQueryResult.OpenEditCell(vm.SampleQueryResult.Rows[0], "Name");
+            vm.SampleQueryResult.EditCellModal.NewValue = "Bob FallbackKey";
+            await vm.SampleQueryResult.EditCellModal.ExecuteAndSaveAsync();
+            if (!vm.SampleQueryResult.CanUndoLastDbEdit)
+            {
+                throw new Exception("Expected CanUndoLastDbEdit == true even when SelectedTargetDatabase is null and ActiveSession is open!");
+            }
+            await vm.SampleQueryResult.UndoLastDbEditCommand.ExecuteAsync(null);
+
+            await Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.DisconnectAsync(dryConfig.ConnectionKey);
+            await vm.RefreshAvailableDatabasesAsync();
+            vm.SelectedTargetDatabase = null;
+
+            // G9. Demo Mode (disconnected) cell edit & row delete enable Undo Last DB Edit and revert cleanly
+            vm.SampleQueryResult.IsConnectedToDatabase = false;
+            vm.SampleQueryResult.ResetToSampleData();
+            string demoOrigName = vm.SampleQueryResult.Rows[0]["NAME"];
+            vm.SampleQueryResult.OpenEditCell(vm.SampleQueryResult.Rows[0], "NAME");
+            vm.SampleQueryResult.EditCellModal.NewValue = "Demo Edited Name";
+            await vm.SampleQueryResult.EditCellModal.ExecuteAndSaveAsync();
+            if (!vm.SampleQueryResult.CanUndoLastDbEdit || vm.SampleQueryResult.Rows[0]["NAME"] != "Demo Edited Name")
+            {
+                throw new Exception("Expected Demo Mode cell edit to enable CanUndoLastDbEdit!");
+            }
+            await vm.SampleQueryResult.UndoLastDbEditCommand.ExecuteAsync(null);
+            if (vm.SampleQueryResult.Rows[0]["NAME"] != demoOrigName)
+            {
+                throw new Exception($"Expected Demo Mode Undo to restore '{demoOrigName}', got '{vm.SampleQueryResult.Rows[0]["NAME"]}'");
+            }
+
+            int demoRowCountBefore = vm.SampleQueryResult.Rows.Count;
+            var demoDelRow = vm.SampleQueryResult.Rows[0];
+            await vm.SampleQueryResult.ExecuteDeleteAsync(demoDelRow, vm.SampleQueryResult.BuildDeleteQuery(demoDelRow));
+            if (!vm.SampleQueryResult.CanUndoLastDbEdit || vm.SampleQueryResult.Rows.Count != demoRowCountBefore - 1)
+            {
+                throw new Exception("Expected Demo Mode delete to enable CanUndoLastDbEdit!");
+            }
+            await vm.SampleQueryResult.UndoLastDbEditCommand.ExecuteAsync(null);
+            if (vm.SampleQueryResult.Rows.Count != demoRowCountBefore)
+            {
+                throw new Exception("Expected Demo Mode Undo of DELETE to restore row count!");
+            }
+            if (System.IO.File.Exists(dryDbPath))
+            {
+                try { System.IO.File.Delete(dryDbPath); } catch { }
+            }
+            Console.WriteLine("[Success] Blast-Radius Dry Run (Transactional + No-Lock + FK Cascade/Block) & Grid Time-Machine Undo verified!");
 
             Console.WriteLine("\n>>> ALL TESTS (LAYOUT, TABLES, MODALS, TABS, SQL AUTOCOMPLETE, MULTI-DIALECT SQLITE, VECTOR ICONS, SPLASH SCREEN, STORAGE, DYNAMIC DATABASE PROVIDERS, ISOLATED STARTUP, HIERARCHICAL TREE VIEW, REAL QUERY, TARGET DATABASE ROUTING, DISCONNECT/DELETE, GRAPHICAL FOOTER CELL UPDATE, PRIMARY KEY NEUTRAL STYLING, MULTI-ROW BATCH DELETION, MULTI-COLUMN DROP, FOOTER REFRESH/FILTER, SIMULTANEOUS BATCH CELL EDITING, FOREIGN KEY NAVIGATION, REAL DB METADATA PK/FK & ZERO HEURISTICS, HARDWARE GPU/CPU RENDERING PIPELINE, XAML.BEHAVIORS GPU ANIMATIONS, INTEGRATED TERMINAL, VISUAL EXCEL DATA IMPORT WIZARD & RIGHT-CLICK CONTEXT MENU INFRASTRUCTURE) PASSED! <<<");
             return;

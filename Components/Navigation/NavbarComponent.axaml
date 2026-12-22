@@ -691,6 +691,26 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- Blast-Radius Dry Run Button (Opens Safe Isolated Dry Run Modal) -->
+                    <Button Background="{DynamicResource AppWarningBackgroundBrush}"
+                            BorderBrush="{DynamicResource AppWarningBorderBrush}"
+                            BorderThickness="1"
+                            Foreground="{DynamicResource AppWarningForegroundBrush}"
+                            FontWeight="SemiBold"
+                            FontSize="10"
+                            CornerRadius="4"
+                            Height="24"
+                            Padding="8,2"
+                            FocusAdorner="{x:Null}"
+                            Cursor="Hand"
+                            Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenDryRunModalCommand}"
+                            ToolTip.Tip="Dry Run: Preview query in a safe, isolated condition before committing (Shift+F5)">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <ic:SymbolIcon Symbol="ShieldCheckmark" FontSize="11" VerticalAlignment="Center"/>
+                            <TextBlock Classes="action-btn-text" Text="Dry Run" FontSize="10" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+
                     <!-- New Query Tab Button -->
                     <Button Classes="titlebar-action-btn"
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).Editor.AddTabCommand}"

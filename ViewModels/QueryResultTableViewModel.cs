@@ -1,6 +1,7 @@
 using Quell.Services;
 using Quell.Services.DatabaseProviders;
 using Quell.Services.DemoData;
+using Quell.Services.TimeMachine;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -211,6 +212,11 @@ public partial class QueryResultTableViewModel : ViewModelBase
     public bool HasRows => Rows != null && Rows.Count > 0;
     public bool ShowEmptyState => !HasRows && !IsLoading;
 
+    partial void OnTotalRowsChanged(int value)
+    {
+        OnPropertyChanged(nameof(IsFormulaBarVisible));
+    }
+
     partial void OnSearchFilterChanged(string value)
     {
         ApplyFilter(value);
@@ -271,6 +277,10 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public Dictionary<string, ForeignKeyRelation> ForeignKeyRelations { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    public TableSchemaDetail? CurrentTableSchema { get; private set; }
+
+    public Dictionary<string, ColumnMetadata> ColumnMetadataMap { get; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Func<string, string, string?, string?, Task>? NavigateToForeignKeyCallback { get; set; }
 
     public bool IsColumnForeignKey(string? columnName)
@@ -285,12 +295,56 @@ public partial class QueryResultTableViewModel : ViewModelBase
         return ForeignKeyRelations.TryGetValue(columnName, out var rel) ? rel : null;
     }
 
+    public ColumnMetadata? GetColumnMetadata(string? columnName)
+    {
+        if (string.IsNullOrWhiteSpace(columnName)) return null;
+        return ColumnMetadataMap.TryGetValue(columnName, out var col) ? col : null;
+    }
+
+    public string? GetColumnDataType(string? columnName)
+        => GetColumnMetadata(columnName)?.FormattedDataType;
+
+    public bool IsColumnNullable(string? columnName)
+        => GetColumnMetadata(columnName)?.IsNullable ?? true;
+
+    public bool IsColumnIdentity(string? columnName)
+        => GetColumnMetadata(columnName)?.IsIdentity ?? false;
+
+    public string GetColumnHeaderTooltip(string columnName)
+    {
+        var meta = GetColumnMetadata(columnName);
+        var fk = GetForeignKeyRelation(columnName);
+        bool isPk = IsColumnPrimaryKey(columnName);
+
+        var parts = new List<string>();
+        if (meta != null)
+        {
+            parts.Add($"{meta.Name}: {meta.FormattedDataType}");
+            parts.Add(meta.IsNullable ? "NULL" : "NOT NULL");
+            if (meta.IsIdentity) parts.Add("IDENTITY");
+            if (meta.IsUnique && !isPk) parts.Add("UNIQUE");
+            if (!string.IsNullOrWhiteSpace(meta.DefaultValue)) parts.Add($"DEFAULT {meta.DefaultValue}");
+        }
+        else
+        {
+            parts.Add(columnName);
+        }
+
+        if (isPk) parts.Add("Primary Key");
+        if (fk != null) parts.Add($"FK -> {fk.TargetTable}({fk.TargetColumn})");
+        if (!string.IsNullOrWhiteSpace(meta?.Description)) parts.Add(meta.Description);
+
+        return string.Join(" • ", parts);
+    }
+
     public void ClearMetadata()
     {
         PrimaryKeyColumns.Clear();
         PrimaryKeyColumnName = string.Empty;
         HasPrimaryKey = false;
         ForeignKeyRelations.Clear();
+        ColumnMetadataMap.Clear();
+        CurrentTableSchema = null;
     }
 
     public void SetForeignKeyRelations(IEnumerable<ForeignKeyRelation> fks)
@@ -315,12 +369,73 @@ public partial class QueryResultTableViewModel : ViewModelBase
     }
 
     /// <summary>
+    /// Applies full table schema metadata from DatabaseMetadataService and refreshes columns if already bound.
+    /// </summary>
+    public void SetTableSchema(TableSchemaDetail? schema)
+    {
+        PrepareTableSchema(schema);
+
+        if (_lastColumns != null)
+        {
+            ColumnsChanged?.Invoke(_lastColumns);
+        }
+    }
+
+    /// <summary>
     /// Applies PK/FK metadata silently before SetResults runs so DataGrid columns are only built once.
     /// </summary>
     public void PrepareTableMetadata(IEnumerable<string> pks, IEnumerable<ForeignKeyRelation> fks)
     {
         ApplyPrimaryKeys(pks);
         ApplyForeignKeyRelations(fks);
+    }
+
+    /// <summary>
+    /// Applies full table schema metadata silently before SetResults runs so DataGrid columns are only built once.
+    /// </summary>
+    public void PrepareTableSchema(TableSchemaDetail? schema)
+    {
+        CurrentTableSchema = schema;
+        ColumnMetadataMap.Clear();
+
+        if (schema == null)
+        {
+            PrimaryKeyColumns.Clear();
+            PrimaryKeyColumnName = string.Empty;
+            HasPrimaryKey = false;
+            ForeignKeyRelations.Clear();
+            return;
+        }
+
+        foreach (var col in schema.Columns)
+        {
+            if (!string.IsNullOrWhiteSpace(col.Name) && !ColumnMetadataMap.ContainsKey(col.Name))
+            {
+                ColumnMetadataMap[col.Name] = col;
+            }
+        }
+
+        ApplyPrimaryKeys(schema.PrimaryKeyColumns);
+        ApplyForeignKeyRelations(schema.ForeignKeys);
+    }
+
+    /// <summary>
+    /// Loads and applies table metadata directly via DatabaseMetadataService.
+    /// </summary>
+    public async Task<TableSchemaDetail?> LoadTableMetadataAsync(
+        string tableName,
+        string? sessionKey = null,
+        bool forceRefresh = false)
+    {
+        if (string.IsNullOrWhiteSpace(tableName)) return null;
+        var schema = await DatabaseMetadataService.Instance
+            .GetTableSchemaAsync(tableName, sessionKey, forceRefresh)
+            .ConfigureAwait(false);
+        if (schema != null)
+        {
+            SetTableSchema(schema);
+        }
+        return schema;
     }
 
     private void ApplyForeignKeyRelations(IEnumerable<ForeignKeyRelation> fks)
@@ -343,7 +458,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
         string ExecutionTime,
         string SourceDescription,
         Dictionary<string, ForeignKeyRelation> FkRelations,
-        HashSet<string> PrimaryKeys);
+        HashSet<string> PrimaryKeys,
+        TableSchemaDetail? Schema = null);
 
     private readonly Stack<TableNavigationState> _navigationHistory = new();
 
@@ -374,7 +490,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 ExecutionTime,
                 sourceDescription,
                 fksCopy,
-                pksCopy);
+                pksCopy,
+                CurrentTableSchema);
 
             _navigationHistory.Push(state);
             CanNavigateBack = true;
@@ -391,9 +508,15 @@ public partial class QueryResultTableViewModel : ViewModelBase
             var prev = _navigationHistory.Pop();
             CurrentTableName = prev.TableName;
             LastExecutedQuery = prev.ExecutedQuery;
+            if (prev.Schema != null)
+            {
+                PrepareTableSchema(prev.Schema);
+            }
+            else
+            {
+                PrepareTableMetadata(prev.PrimaryKeys, prev.FkRelations.Values);
+            }
             SetResults(prev.Columns, prev.Rows, prev.ExecutionTime);
-            SetPrimaryKeys(prev.PrimaryKeys);
-            SetForeignKeyRelations(prev.FkRelations.Values);
 
             LastQueryMessage = $"Returned to {prev.TableName} ({prev.Rows.Count} rows)";
             HasLastQueryMessage = true;
@@ -502,6 +625,123 @@ public partial class QueryResultTableViewModel : ViewModelBase
     [ObservableProperty]
     private string _selectionStatus = "Click a cell to select it · drag or Shift-click for a range";
 
+    [ObservableProperty]
+    private string _uiModel = "ExcelClassic";
+
+    [ObservableProperty]
+    private bool _showFormulaBar = true;
+
+    [ObservableProperty]
+    private bool _showExcelColumnLetters = true;
+
+    [ObservableProperty]
+    private bool _showColumnDataTypes;
+
+    [ObservableProperty]
+    private bool _showExcelStatusStats = true;
+
+    [ObservableProperty]
+    private string _stripingMode = "Rows";
+
+    [ObservableProperty]
+    private string _gridLinesMode = "All";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveCell))]
+    private string _activeCellReference = "—";
+
+    [ObservableProperty]
+    private string _activeCellColumnName = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveCellDataType))]
+    private string _activeCellDataType = string.Empty;
+
+    [ObservableProperty]
+    private string _activeCellFormulaText = string.Empty;
+
+    [ObservableProperty]
+    private bool _activeCellIsNull;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasExcelStats))]
+    private string _excelStatsText = string.Empty;
+
+    public bool HasActiveCell => !string.IsNullOrEmpty(ActiveCellReference) && ActiveCellReference != "—";
+    public bool HasActiveCellDataType => !string.IsNullOrEmpty(ActiveCellDataType);
+    public bool HasExcelStats => ShowExcelStatusStats && !string.IsNullOrEmpty(ExcelStatsText);
+    public bool IsFormulaBarVisible => ShowFormulaBar && HasRows;
+
+    public Action? CopyActiveCellCallback { get; set; }
+    public Action? EditActiveCellCallback { get; set; }
+
+    [RelayCommand]
+    private void CopyActiveCellFromFormulaBar() => CopyActiveCellCallback?.Invoke();
+
+    [RelayCommand]
+    private void EditActiveCellFromFormulaBar() => EditActiveCellCallback?.Invoke();
+
+    public static string ToExcelColumnName(int oneBasedColumn)
+    {
+        if (oneBasedColumn <= 0) return "?";
+        var chars = new Stack<char>();
+        int n = oneBasedColumn;
+        while (n > 0)
+        {
+            n--;
+            chars.Push((char)('A' + (n % 26)));
+            n /= 26;
+        }
+        return new string(chars.ToArray());
+    }
+
+    public void UpdateActiveCellInfo(string cellRef, string columnName, string? value, string? statsText)
+    {
+        ActiveCellReference = cellRef;
+        ActiveCellColumnName = columnName;
+        ActiveCellDataType = GetColumnDataType(columnName) ?? string.Empty;
+        ActiveCellIsNull = value == null || value.Equals("NULL", StringComparison.OrdinalIgnoreCase);
+        ActiveCellFormulaText = value ?? string.Empty;
+        ExcelStatsText = statsText ?? string.Empty;
+        OnPropertyChanged(nameof(IsFormulaBarVisible));
+    }
+
+    public void ClearActiveCellInfo()
+    {
+        ActiveCellReference = "—";
+        ActiveCellColumnName = string.Empty;
+        ActiveCellDataType = string.Empty;
+        ActiveCellFormulaText = string.Empty;
+        ActiveCellIsNull = false;
+        ExcelStatsText = string.Empty;
+        OnPropertyChanged(nameof(IsFormulaBarVisible));
+    }
+
+    public void ApplyTableCustomization(TableCustomizationRecord custom)
+    {
+        bool rebuildColumns =
+            ShowExcelColumnLetters != custom.ShowExcelColumnLetters ||
+            ShowColumnDataTypes != custom.ShowColumnDataTypes ||
+            !string.Equals(StripingMode, custom.StripingMode, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(UiModel, custom.UiModel, StringComparison.OrdinalIgnoreCase);
+
+        UiModel = custom.UiModel;
+        ShowFormulaBar = custom.ShowFormulaBar;
+        ShowExcelColumnLetters = custom.ShowExcelColumnLetters;
+        ShowColumnDataTypes = custom.ShowColumnDataTypes;
+        ShowExcelStatusStats = custom.ShowExcelStatusStats;
+        StripingMode = custom.StripingMode;
+        GridLinesMode = custom.GridLinesMode;
+
+        OnPropertyChanged(nameof(IsFormulaBarVisible));
+        OnPropertyChanged(nameof(HasExcelStats));
+
+        if (rebuildColumns && _lastColumns != null && _lastColumns.Count > 0)
+        {
+            ColumnsChanged?.Invoke(_lastColumns);
+        }
+    }
+
     public Func<string?>? CopySelection { get; set; }
 
     public Func<string?>? CopyFocusedRow { get; set; }
@@ -524,6 +764,34 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public Func<int, int, IReadOnlyList<PasteCellSlot>>? ResolvePasteTargetsCallback { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UndoButtonTooltip))]
+    private bool _canUndoLastDbEdit;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UndoButtonTooltip))]
+    private string _lastUndoDescription = string.Empty;
+
+    [ObservableProperty]
+    private bool _isUndoingDbEdit;
+
+    public string UndoButtonTooltip => CanUndoLastDbEdit && !string.IsNullOrWhiteSpace(LastUndoDescription)
+        ? $"Undo Last DB Edit: {LastUndoDescription}"
+        : "No committed grid edit or delete to undo for this database";
+
+    private sealed record DemoUndoEntry(
+        string SummaryText,
+        GridMutationType OperationType,
+        List<(QueryResultRow Row, string ColumnName, string OldValue)>? CellEdits = null,
+        List<(QueryResultRow Row, int OriginalIndex)>? DeletedRows = null);
+
+    private readonly Stack<DemoUndoEntry> _demoUndoStack = new();
+
+    public Func<GridMutationType, string, DatabaseType, string, string, int, string, Task>? RecordGridMutationCallback { get; set; }
+    public Func<Task<GridMutationAuditRecord?>>? GetLatestUndoMutationCallback { get; set; }
+    public Func<GridMutationAuditRecord, Task<(bool Success, string Message)>>? ExecuteUndoMutationCallback { get; set; }
+    public Func<string, IReadOnlyList<string>, Task<bool>>? CheckIdentityColumnCallback { get; set; }
+
     public event Action<IReadOnlyList<string>>? ColumnsChanged;
 
     public BulkObservableCollection<QueryResultRow> Rows { get; } = new();
@@ -534,6 +802,24 @@ public partial class QueryResultTableViewModel : ViewModelBase
         {
             LastQueryMessage = msg;
             HasLastQueryMessage = true;
+        };
+
+        EditCellModal.OnLocalMutationCommittedCallback = (opType, summary, changes) =>
+        {
+            if (!HasLiveConnection && changes.Count > 0)
+            {
+                _demoUndoStack.Push(new DemoUndoEntry(
+                    summary,
+                    opType,
+                    CellEdits: changes.Select(c => (c.Row, c.ColumnName, c.OldValue)).ToList()));
+                _ = RefreshUndoStateAsync();
+            }
+        };
+
+        ApplyTableCustomization(ThemeService.Instance.CurrentTableCustomization);
+        ThemeService.Instance.TableCustomizationChanged += (_, custom) =>
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => ApplyTableCustomization(custom));
         };
     }
 
@@ -762,6 +1048,19 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public async Task<bool> ExecuteBatchDeleteAsync(IReadOnlyList<QueryResultRow> rows, string query)
     {
+        bool hasIdentity = false;
+        if (HasLiveConnection && CheckIdentityColumnCallback != null && !string.IsNullOrWhiteSpace(CurrentTableName) && PrimaryKeyColumns.Count > 0)
+        {
+            hasIdentity = await CheckIdentityColumnCallback.Invoke(CurrentTableName, PrimaryKeyColumns.ToList());
+        }
+
+        string inverseSql = InverseSqlGenerator.BuildInverseForDelete(
+            CurrentTableName,
+            rows,
+            _lastColumns,
+            CurrentDatabaseType,
+            hasIdentity);
+
         bool success = true;
         if (ExecuteQueryCallback != null)
         {
@@ -770,6 +1069,11 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         if (success)
         {
+            var deletedWithIdx = rows
+                .Select(r => (Row: r, OriginalIndex: Rows.IndexOf(r)))
+                .OrderBy(x => x.OriginalIndex)
+                .ToList();
+
             var rowSet = new HashSet<QueryResultRow>(rows);
             _allRows.RemoveAll(r => rowSet.Contains(r));
             Rows.RemoveRange(rows);
@@ -780,6 +1084,28 @@ public partial class QueryResultTableViewModel : ViewModelBase
             }
             TotalRows = Rows.Count;
             InsertQueryToEditorCallback?.Invoke(query);
+
+            if (HasLiveConnection && RecordGridMutationCallback != null && !string.IsNullOrWhiteSpace(inverseSql))
+            {
+                await RecordGridMutationCallback.Invoke(
+                    GridMutationType.BatchDelete,
+                    CurrentTableName,
+                    CurrentDatabaseType,
+                    query,
+                    inverseSql,
+                    rows.Count,
+                    $"Delete {rows.Count} rows from {CurrentTableName}");
+                await RefreshUndoStateAsync();
+            }
+            else if (!HasLiveConnection)
+            {
+                _demoUndoStack.Push(new DemoUndoEntry(
+                    $"Delete {rows.Count} rows from {CurrentTableName}",
+                    GridMutationType.BatchDelete,
+                    DeletedRows: deletedWithIdx));
+                await RefreshUndoStateAsync();
+            }
+
             LastQueryMessage = $"Deleted {rows.Count} rows: {query}";
             HasLastQueryMessage = true;
             return true;
@@ -923,6 +1249,19 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public async Task<bool> ExecuteDeleteAsync(QueryResultRow row, string query)
     {
+        bool hasIdentity = false;
+        if (HasLiveConnection && CheckIdentityColumnCallback != null && !string.IsNullOrWhiteSpace(CurrentTableName) && PrimaryKeyColumns.Count > 0)
+        {
+            hasIdentity = await CheckIdentityColumnCallback.Invoke(CurrentTableName, PrimaryKeyColumns.ToList());
+        }
+
+        string inverseSql = InverseSqlGenerator.BuildInverseForDelete(
+            CurrentTableName,
+            new[] { row },
+            _lastColumns,
+            CurrentDatabaseType,
+            hasIdentity);
+
         bool success = true;
         if (ExecuteQueryCallback != null)
         {
@@ -931,6 +1270,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         if (success)
         {
+            int oldIdx = Rows.IndexOf(row);
+            _allRows.Remove(row);
             Rows.Remove(row);
             for (int i = 0; i < Rows.Count; i++)
             {
@@ -938,6 +1279,28 @@ public partial class QueryResultTableViewModel : ViewModelBase
             }
             TotalRows = Rows.Count;
             InsertQueryToEditorCallback?.Invoke(query);
+
+            if (HasLiveConnection && RecordGridMutationCallback != null && !string.IsNullOrWhiteSpace(inverseSql))
+            {
+                await RecordGridMutationCallback.Invoke(
+                    GridMutationType.Delete,
+                    CurrentTableName,
+                    CurrentDatabaseType,
+                    query,
+                    inverseSql,
+                    1,
+                    $"Delete 1 row from {CurrentTableName}");
+                await RefreshUndoStateAsync();
+            }
+            else if (!HasLiveConnection)
+            {
+                _demoUndoStack.Push(new DemoUndoEntry(
+                    $"Delete 1 row from {CurrentTableName}",
+                    GridMutationType.Delete,
+                    DeletedRows: new List<(QueryResultRow, int)> { (row, oldIdx) }));
+                await RefreshUndoStateAsync();
+            }
+
             LastQueryMessage = $"Row deleted: {query}";
             HasLastQueryMessage = true;
             return true;
@@ -1209,7 +1572,14 @@ public partial class QueryResultTableViewModel : ViewModelBase
             foreach (var edit in edits)
             {
                 edit.Row[edit.ColumnName] = edit.NewValue;
+                edit.Row.OriginalValues[edit.ColumnName] = edit.NewValue;
             }
+
+            _demoUndoStack.Push(new DemoUndoEntry(
+                edits.Count == 1 ? $"Paste {CurrentTableName}.{edits[0].ColumnName}" : $"Paste {edits.Count} cells in {CurrentTableName}",
+                edits.Count == 1 ? GridMutationType.Update : GridMutationType.BatchUpdate,
+                CellEdits: edits.Select(e => (e.Row, e.ColumnName, e.OldValue)).ToList()));
+            await RefreshUndoStateAsync();
 
             LastQueryMessage = edits.Count == 1
                 ? $"Pasted value into {edits[0].ColumnName} (offline mode)"
@@ -1253,9 +1623,21 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         int appliedCells = 0;
         string? errorMsg = null;
+        var appliedForwardSqls = new List<string>();
+        var appliedInverseSqls = new List<string>();
+        var pkList = PrimaryKeyColumns.ToList();
 
         foreach (var group in rowGroups)
         {
+            string rowInverseSql = string.Join("\n", group.Cells.Select(c =>
+                InverseSqlGenerator.BuildInverseForSingleUpdate(
+                    CurrentTableName,
+                    c.ColumnName,
+                    c.NewValue,
+                    group.Row,
+                    CurrentDatabaseType,
+                    pkList)));
+
             bool success = true;
             string? rowError = null;
 
@@ -1274,12 +1656,31 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 break;
             }
 
+            appliedForwardSqls.Add(group.Sql);
+            if (!string.IsNullOrWhiteSpace(rowInverseSql))
+            {
+                appliedInverseSqls.Add(rowInverseSql);
+            }
+
             foreach (var cell in group.Cells)
             {
                 group.Row[cell.ColumnName] = cell.NewValue;
                 group.Row.OriginalValues[cell.ColumnName] = cell.NewValue;
                 appliedCells++;
             }
+        }
+
+        if (appliedCells > 0 && RecordGridMutationCallback != null && appliedInverseSqls.Count > 0)
+        {
+            await RecordGridMutationCallback.Invoke(
+                appliedCells == 1 ? GridMutationType.Update : GridMutationType.BatchUpdate,
+                CurrentTableName,
+                CurrentDatabaseType,
+                string.Join("\n", appliedForwardSqls),
+                string.Join("\n", appliedInverseSqls),
+                rowGroups.Count,
+                $"Paste {appliedCells} cell(s) in {CurrentTableName}");
+            await RefreshUndoStateAsync();
         }
 
         if (!string.IsNullOrEmpty(errorMsg))
@@ -1450,5 +1851,145 @@ public partial class QueryResultTableViewModel : ViewModelBase
             return;
 
         await ClipboardService.CopyTextAsync(text);
+    }
+
+    public async Task RefreshUndoStateAsync()
+    {
+        void SetUndoProps(bool canUndo, string description)
+        {
+            void Apply()
+            {
+                CanUndoLastDbEdit = canUndo;
+                LastUndoDescription = description;
+            }
+
+            try
+            {
+                Apply();
+            }
+            catch
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+            }
+        }
+
+        if (!HasLiveConnection)
+        {
+            if (_demoUndoStack.Count > 0)
+            {
+                var top = _demoUndoStack.Peek();
+                SetUndoProps(true, $"{top.SummaryText} (Demo Mode)");
+            }
+            else
+            {
+                SetUndoProps(false, string.Empty);
+            }
+            return;
+        }
+
+        if (GetLatestUndoMutationCallback == null)
+        {
+            SetUndoProps(false, string.Empty);
+            return;
+        }
+
+        try
+        {
+            var latest = await GetLatestUndoMutationCallback.Invoke();
+            SetUndoProps(latest != null, latest != null ? $"{latest.SummaryText} ({latest.ExecutedAt})" : string.Empty);
+        }
+        catch
+        {
+            SetUndoProps(false, string.Empty);
+        }
+    }
+
+    [RelayCommand]
+    public async Task UndoLastDbEditAsync()
+    {
+        if (IsUndoingDbEdit)
+            return;
+
+        if (!HasLiveConnection)
+        {
+            if (_demoUndoStack.Count == 0)
+            {
+                CanUndoLastDbEdit = false;
+                LastUndoDescription = string.Empty;
+                LastQueryMessage = "No demo grid edit or delete left to undo.";
+                HasLastQueryMessage = true;
+                return;
+            }
+
+            var entry = _demoUndoStack.Pop();
+            if (entry.OperationType.IsDelete() && entry.DeletedRows != null)
+            {
+                foreach (var (row, origIdx) in entry.DeletedRows)
+                {
+                    int insertIdx = origIdx >= 0 && origIdx <= Rows.Count ? origIdx : Rows.Count;
+                    Rows.Insert(insertIdx, row);
+                    if (!_allRows.Contains(row))
+                    {
+                        _allRows.Insert(Math.Min(insertIdx, _allRows.Count), row);
+                    }
+                }
+                for (int i = 0; i < Rows.Count; i++)
+                {
+                    Rows[i].RowIndex = i + 1;
+                }
+                TotalRows = Rows.Count;
+            }
+            else if (entry.CellEdits != null)
+            {
+                foreach (var (row, colName, oldVal) in entry.CellEdits)
+                {
+                    row[colName] = oldVal;
+                    row.OriginalValues[colName] = oldVal;
+                }
+            }
+
+            LastQueryMessage = $"Undone: {entry.SummaryText}";
+            HasLastQueryMessage = true;
+            await RefreshUndoStateAsync();
+            return;
+        }
+
+        if (GetLatestUndoMutationCallback == null || ExecuteUndoMutationCallback == null)
+            return;
+
+        IsUndoingDbEdit = true;
+        try
+        {
+            var latest = await GetLatestUndoMutationCallback.Invoke();
+            if (latest == null)
+            {
+                CanUndoLastDbEdit = false;
+                LastUndoDescription = string.Empty;
+                LastQueryMessage = "No committed grid edit or delete left to undo.";
+                HasLastQueryMessage = true;
+                return;
+            }
+
+            var (success, message) = await ExecuteUndoMutationCallback.Invoke(latest);
+            if (success)
+            {
+                LastQueryMessage = $"Undone: {latest.SummaryText}";
+                HasLastQueryMessage = true;
+                await RefreshUndoStateAsync();
+                if (RefreshCallback != null)
+                {
+                    await RefreshCallback.Invoke();
+                }
+            }
+            else
+            {
+                LastQueryMessage = $"Undo failed: {message}";
+                HasLastQueryMessage = true;
+            }
+        }
+        finally
+        {
+            IsUndoingDbEdit = false;
+        }
     }
 }

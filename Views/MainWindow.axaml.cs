@@ -54,6 +54,14 @@ public partial class MainWindow : Window
 
         UpdateGpuModeClass();
         HardwareGraphicsService.Instance.RenderingModeChanged += (s, e) => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateGpuModeClass);
+        Closing += (_, _) =>
+        {
+            try
+            {
+                Quell.Services.DatabaseProviders.DatabaseSessionService.Instance.DisconnectAllAsync().GetAwaiter().GetResult();
+            }
+            catch { }
+        };
     }
 
     public void UpdateGpuModeClass()
@@ -252,11 +260,16 @@ public partial class MainWindow : Window
         if (e.Handled || _viewModel == null) return;
 
         // If a modal dialog is open, do not execute workspace shortcuts (except Escape)
-        if (_viewModel.SettingsModal.IsOpen || _viewModel.ConnectModal.IsOpen || _viewModel.ConfirmModal.IsOpen || _viewModel.ExportModal.IsOpen || _viewModel.DiagramModal.IsOpen || _viewModel.ImportModal.IsOpen)
+        if (_viewModel.SettingsModal.IsOpen || _viewModel.ConnectModal.IsOpen || _viewModel.ConfirmModal.IsOpen || _viewModel.ExportModal.IsOpen || _viewModel.DiagramModal.IsOpen || _viewModel.ImportModal.IsOpen || _viewModel.DryRunModal.IsOpen)
         {
             if (e.Key == Key.Escape)
             {
-                if (_viewModel.DiagramModal.IsOpen)
+                if (_viewModel.DryRunModal.IsOpen)
+                {
+                    _viewModel.DryRunModal.CancelCommand.Execute(null);
+                    e.Handled = true;
+                }
+                else if (_viewModel.DiagramModal.IsOpen)
                 {
                     _viewModel.DiagramModal.IsOpen = false;
                     e.Handled = true;
@@ -319,6 +332,15 @@ public partial class MainWindow : Window
             _viewModel.ToggleFooterMaximizedCommand.Execute(null);
             e.Handled = true;
 
+        }
+
+        // Dry Run / Preview Impact (Shift+F5) — opens safe isolated Dry Run modal (checked before plain F5)
+        if (ShortcutService.Instance.IsMatch(ShortcutActions.DryRunQuery, e) ||
+            (e.Key == Key.F5 && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+        {
+            _viewModel.OpenDryRunModalCommand.Execute(null);
+            e.Handled = true;
+            return;
         }
 
         // Run active SQL query
