@@ -24,24 +24,9 @@ public partial class ConfirmActionModalViewModel : ViewModelBase
     [ObservableProperty]
     private string _confirmButtonText = "Confirm";
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSecondaryAction))]
-    private string? _secondaryButtonText;
-
-    public bool HasSecondaryAction => !string.IsNullOrWhiteSpace(SecondaryButtonText);
-
     public Action? OnConfirmed { get; set; }
-    public Action? OnSecondaryAction { get; set; }
 
-    public void Show(
-        string title,
-        string message,
-        string? targetName = null,
-        bool isDestructive = true,
-        string confirmText = "Confirm",
-        Action? onConfirmed = null,
-        string? secondaryButtonText = null,
-        Action? onSecondaryAction = null)
+    public void Show(string title, string message, string? targetName = null, bool isDestructive = true, string confirmText = "Confirm", Action? onConfirmed = null)
     {
         Title = title;
         Message = message;
@@ -49,8 +34,6 @@ public partial class ConfirmActionModalViewModel : ViewModelBase
         IsDestructive = isDestructive;
         ConfirmButtonText = confirmText;
         OnConfirmed = onConfirmed;
-        SecondaryButtonText = secondaryButtonText;
-        OnSecondaryAction = onSecondaryAction;
         IsOpen = true;
     }
 
@@ -59,13 +42,6 @@ public partial class ConfirmActionModalViewModel : ViewModelBase
     {
         IsOpen = false;
         OnConfirmed?.Invoke();
-    }
-
-    [RelayCommand]
-    public void SecondaryAction()
-    {
-        IsOpen = false;
-        OnSecondaryAction?.Invoke();
     }
 
     [RelayCommand]
