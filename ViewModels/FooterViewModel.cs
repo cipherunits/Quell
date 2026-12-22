@@ -13,7 +13,6 @@ public partial class FooterTabItem : ObservableObject
     public bool IsResults => string.Equals(Name, "Results", StringComparison.OrdinalIgnoreCase);
 public bool IsTerminal => string.Equals(Name, "Terminal", StringComparison.OrdinalIgnoreCase);
     public bool IsSchema => string.Equals(Name, "Schema", StringComparison.OrdinalIgnoreCase);
-    public bool IsImpact => string.Equals(Name, "Impact", StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty]
     private bool _isActive;
@@ -37,19 +36,14 @@ public partial class FooterViewModel : ViewModelBase
     private TerminalViewModel? _terminal;
 
     [ObservableProperty]
-    private ImpactPreviewViewModel? _impactPreview;
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsResultsTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsTerminalTabSelected))]
     [NotifyPropertyChangedFor(nameof(IsSchemaTabSelected))]
-    [NotifyPropertyChangedFor(nameof(IsImpactTabSelected))]
     private string _selectedTab = "Results";
 
     public bool IsResultsTabSelected => string.Equals(SelectedTab, "Results", StringComparison.OrdinalIgnoreCase);
     public bool IsTerminalTabSelected => string.Equals(SelectedTab, "Terminal", StringComparison.OrdinalIgnoreCase);
     public bool IsSchemaTabSelected => string.Equals(SelectedTab, "Schema", StringComparison.OrdinalIgnoreCase);
-    public bool IsImpactTabSelected => string.Equals(SelectedTab, "Impact", StringComparison.OrdinalIgnoreCase);
 
     public ObservableCollection<string> Tabs { get; } = new()
     {
@@ -125,7 +119,6 @@ public partial class FooterViewModel : ViewModelBase
         {
             "terminal" => "Play",
             "schema" => "Tag",
-            "impact" => "Shield",
             "results" => "Document",
             _ => "Document"
         };
