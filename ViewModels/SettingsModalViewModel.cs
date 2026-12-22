@@ -195,13 +195,19 @@ public partial class SettingsModalViewModel : ObservableObject
     {
         get
         {
-            if (Color.TryParse(ColorMakerHex, out var col))
-                return new SolidColorBrush(col);
+            string? raw = ColorMakerHex?.Trim();
+            if (!string.IsNullOrEmpty(raw))
+            {
+                string candidate = raw.StartsWith('#') ? raw : "#" + raw;
+                if (Color.TryParse(candidate, out var col))
+                    return new SolidColorBrush(col);
+            }
             return new SolidColorBrush(Color.FromRgb((byte)Math.Clamp(ColorMakerR, 0, 255), (byte)Math.Clamp(ColorMakerG, 0, 255), (byte)Math.Clamp(ColorMakerB, 0, 255)));
         }
     }
 
-    public string ColorMakerRgbText => $"RGB({(int)ColorMakerR}, {(int)ColorMakerG}, {(int)ColorMakerB})";
+    public string ColorMakerRgbText =>
+        $"RGB({(int)Math.Clamp(ColorMakerR, 0, 255)}, {(int)Math.Clamp(ColorMakerG, 0, 255)}, {(int)Math.Clamp(ColorMakerB, 0, 255)})";
 
     public bool ColorMakerIsDarkText
     {
@@ -384,6 +390,7 @@ public partial class SettingsModalViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreviewTableMainRowBrush))]
+    [NotifyPropertyChangedFor(nameof(PreviewTableBackgroundBrush))]
     private string _tableBackground = "Default";
 
     [ObservableProperty]
@@ -471,6 +478,52 @@ public partial class SettingsModalViewModel : ObservableObject
     public bool IsGridHorizontal => string.Equals(TableGridLinesMode, "Horizontal", StringComparison.OrdinalIgnoreCase);
     public bool IsGridVertical => string.Equals(TableGridLinesMode, "Vertical", StringComparison.OrdinalIgnoreCase);
     public bool IsGridNone => string.Equals(TableGridLinesMode, "None", StringComparison.OrdinalIgnoreCase);
+
+    private bool _isSyncingTableFlags;
+
+    partial void OnTableShowGridLinesChanged(bool value)
+    {
+        if (_isLoadingTableSettings || _isSyncingTableFlags) return;
+        _isSyncingTableFlags = true;
+        try
+        {
+            if (!value)
+            {
+                TableGridLinesMode = "None";
+            }
+            else if (string.Equals(TableGridLinesMode, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                TableGridLinesMode = "All";
+            }
+        }
+        finally
+        {
+            _isSyncingTableFlags = false;
+        }
+        LivePreviewTableCustomization();
+    }
+
+    partial void OnTableShowAlternatingRowColorsChanged(bool value)
+    {
+        if (_isLoadingTableSettings || _isSyncingTableFlags) return;
+        _isSyncingTableFlags = true;
+        try
+        {
+            if (!value)
+            {
+                TableStripingMode = "None";
+            }
+            else if (string.Equals(TableStripingMode, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                TableStripingMode = "Rows";
+            }
+        }
+        finally
+        {
+            _isSyncingTableFlags = false;
+        }
+        LivePreviewTableCustomization();
+    }
 
     partial void OnTableShowFormulaBarChanged(bool value) => LivePreviewTableCustomization();
     partial void OnTableShowExcelColumnLettersChanged(bool value) => LivePreviewTableCustomization();
@@ -725,8 +778,15 @@ public partial class SettingsModalViewModel : ObservableObject
             VramCacheMb = HardwareGraphicsService.Instance.VramCacheMb;
             OnPropertyChanged(nameof(EffectiveModeDescription));
             OnPropertyChanged(nameof(RequiresGraphicsRestart));
-            // 5. Load Terminal Settings from SQLite
+            // 5. Load Terminal Settings from SQLite (populate AvailableTerminalShells BEFORE TerminalDefaultShell)
             var termSettings = await Quell.Services.Terminal.TerminalSettingsService.Instance.LoadSettingsAsync().ConfigureAwait(false);
+            var detectedShells = Quell.Services.Terminal.ShellDetectorService.Instance.GetAvailableShells();
+            AvailableTerminalShells.Clear();
+            foreach (var sh in detectedShells)
+            {
+                AvailableTerminalShells.Add(sh);
+            }
+
             TerminalDefaultShell = termSettings.DefaultShellId;
             TerminalFontFamily = termSettings.FontFamily;
             TerminalFontSize = termSettings.FontSize;
@@ -737,12 +797,6 @@ public partial class SettingsModalViewModel : ObservableObject
             TerminalMySqlPath = termSettings.MySqlPath;
             TerminalSqlitePath = termSettings.SqlitePath;
             TerminalSqlCmdPath = termSettings.SqlCmdPath;
-
-            AvailableTerminalShells.Clear();
-            foreach (var sh in Quell.Services.Terminal.ShellDetectorService.Instance.GetAvailableShells())
-            {
-                AvailableTerminalShells.Add(sh);
-            }
         }
         catch (Exception ex)
         {
@@ -794,7 +848,9 @@ public partial class SettingsModalViewModel : ObservableObject
 
         foreach (var s in Shortcuts)
         {
-            bool matchCategory = cat == "All" || string.Equals(s.Category, cat, StringComparison.OrdinalIgnoreCase);
+            if (s == null) continue;
+            bool matchCategory = string.Equals(cat, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Category, cat, StringComparison.OrdinalIgnoreCase);
             if (!matchCategory) continue;
 
             if (string.IsNullOrEmpty(query))
@@ -803,10 +859,10 @@ public partial class SettingsModalViewModel : ObservableObject
             }
             else
             {
-                bool matchText = s.Name.ToLowerInvariant().Contains(query) ||
-                                 s.Description.ToLowerInvariant().Contains(query) ||
-                                 s.CurrentGesture.ToLowerInvariant().Contains(query) ||
-                                 s.Category.ToLowerInvariant().Contains(query);
+                bool matchText = (s.Name?.Contains(query, StringComparison.OrdinalIgnoreCase) == true) ||
+                                 (s.Description?.Contains(query, StringComparison.OrdinalIgnoreCase) == true) ||
+                                 (s.CurrentGesture?.Contains(query, StringComparison.OrdinalIgnoreCase) == true) ||
+                                 (s.Category?.Contains(query, StringComparison.OrdinalIgnoreCase) == true);
                 if (matchText)
                 {
                     FilteredShortcuts.Add(s);
@@ -930,6 +986,27 @@ public partial class SettingsModalViewModel : ObservableObject
 
     #region Color Maker Methods & Commands
 
+    partial void OnColorMakerHexChanged(string value)
+    {
+        if (_isSyncingColorMaker || string.IsNullOrWhiteSpace(value)) return;
+        string clean = value.Trim();
+        if (!clean.StartsWith('#')) clean = "#" + clean;
+        if (Color.TryParse(clean, out var color))
+        {
+            _isSyncingColorMaker = true;
+            try
+            {
+                ColorMakerR = color.R;
+                ColorMakerG = color.G;
+                ColorMakerB = color.B;
+            }
+            finally
+            {
+                _isSyncingColorMaker = false;
+            }
+        }
+    }
+
     partial void OnColorMakerRChanged(double value) => UpdateHexFromRgb();
     partial void OnColorMakerGChanged(double value) => UpdateHexFromRgb();
     partial void OnColorMakerBChanged(double value) => UpdateHexFromRgb();
@@ -994,6 +1071,7 @@ public partial class SettingsModalViewModel : ObservableObject
 
         string target = ColorMakerSelectedTarget ?? "Buttons: Accent / Action";
 
+        bool isTableTarget = false;
         switch (target)
         {
             case "Buttons: Accent / Action":
@@ -1037,19 +1115,19 @@ public partial class SettingsModalViewModel : ObservableObject
                 break;
             case "Table: Background":
                 TableBackground = hex;
-                LivePreviewTableCustomization();
+                isTableTarget = true;
                 break;
             case "Table: Alternating Row":
                 TableAlternatingRowColor = hex;
-                LivePreviewTableCustomization();
+                isTableTarget = true;
                 break;
             case "Table: Header Background":
                 TableHeaderBackground = hex;
-                LivePreviewTableCustomization();
+                isTableTarget = true;
                 break;
             case "Table: Grid Lines":
                 TableGridLinesColor = hex;
-                LivePreviewTableCustomization();
+                isTableTarget = true;
                 break;
             case "Terminal: Background":
                 TerminalBackground = hex;
@@ -1059,11 +1137,18 @@ public partial class SettingsModalViewModel : ObservableObject
                 break;
             case "Table: Cell Text":
                 TableCellTextColor = hex;
-                LivePreviewTableCustomization();
+                isTableTarget = true;
                 break;
         }
 
-        LivePreviewPanelCustomization();
+        if (isTableTarget)
+        {
+            LivePreviewTableCustomization();
+        }
+        else
+        {
+            LivePreviewPanelCustomization();
+        }
     }
 
     #endregion
@@ -1406,16 +1491,32 @@ public partial class SettingsModalViewModel : ObservableObject
     [RelayCommand]
     public void SetTableStripingMode(string mode)
     {
-        TableStripingMode = string.IsNullOrWhiteSpace(mode) ? "Rows" : mode;
-        TableShowAlternatingRowColors = !string.Equals(TableStripingMode, "None", StringComparison.OrdinalIgnoreCase);
+        _isSyncingTableFlags = true;
+        try
+        {
+            TableStripingMode = string.IsNullOrWhiteSpace(mode) ? "Rows" : mode;
+            TableShowAlternatingRowColors = !string.Equals(TableStripingMode, "None", StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            _isSyncingTableFlags = false;
+        }
         LivePreviewTableCustomization();
     }
 
     [RelayCommand]
     public void SetTableGridLinesMode(string mode)
     {
-        TableGridLinesMode = string.IsNullOrWhiteSpace(mode) ? "All" : mode;
-        TableShowGridLines = !string.Equals(TableGridLinesMode, "None", StringComparison.OrdinalIgnoreCase);
+        _isSyncingTableFlags = true;
+        try
+        {
+            TableGridLinesMode = string.IsNullOrWhiteSpace(mode) ? "All" : mode;
+            TableShowGridLines = !string.Equals(TableGridLinesMode, "None", StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            _isSyncingTableFlags = false;
+        }
         LivePreviewTableCustomization();
     }
 
@@ -1743,6 +1844,7 @@ public partial class SettingsModalViewModel : ObservableObject
         ThemeService.Instance.ApplyTableCustomization(record);
 
         OnPropertyChanged(nameof(PreviewTableMainRowBrush));
+        OnPropertyChanged(nameof(PreviewTableBackgroundBrush));
         OnPropertyChanged(nameof(PreviewTableAltRowBrush));
         OnPropertyChanged(nameof(PreviewTableCellTextBrush));
         OnPropertyChanged(nameof(PreviewTableHeaderBgBrush));
@@ -1897,6 +1999,7 @@ public partial class SettingsModalViewModel : ObservableObject
         OnPropertyChanged(nameof(PreviewSplitterBrush));
         OnPropertyChanged(nameof(PreviewTableBackgroundBrush));
         OnPropertyChanged(nameof(PreviewTableMainRowBrush));
+        OnPropertyChanged(nameof(PreviewTableBackgroundBrush));
         OnPropertyChanged(nameof(PreviewTableAltRowBrush));
         OnPropertyChanged(nameof(PreviewTableCellTextBrush));
         OnPropertyChanged(nameof(PreviewTableHeaderBgBrush));

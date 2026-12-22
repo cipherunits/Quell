@@ -282,9 +282,10 @@ sealed class Program
             }
             var testRow = new Quell.ViewModels.QueryResultRow { RowIndex = 1, Id = 101, Name = "Alice Johnson" };
             var col0 = dataGrid?.Columns[0] as Avalonia.Controls.DataGridTemplateColumn;
-            var cellContent = col0?.CellTemplate?.Build(testRow) as Avalonia.Controls.Grid;
-            if (cellContent != null) cellContent.DataContext = testRow;
-            var textBlock = cellContent?.Children[0] as Avalonia.Controls.TextBlock;
+            var builtCell = col0?.CellTemplate?.Build(testRow);
+            if (builtCell != null) builtCell.DataContext = testRow;
+            var textBlock = builtCell as Avalonia.Controls.TextBlock
+                ?? (builtCell as Avalonia.Controls.Panel)?.Children.OfType<Avalonia.Controls.TextBlock>().FirstOrDefault();
             Console.WriteLine($"Cell 0 TextBlock Text: '{textBlock?.Text}', DataContext: {textBlock?.DataContext}");
             if (textBlock?.Text != "1")
             {

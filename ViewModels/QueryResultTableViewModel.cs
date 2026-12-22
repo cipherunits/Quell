@@ -209,7 +209,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
     private bool _hasPrimaryKey;
 
     public bool HasRows => Rows != null && Rows.Count > 0;
-    public bool ShowEmptyState => !HasRows && !IsLoading;
+    public bool ShowEmptyState => TotalRows == 0 && !HasRows && !IsLoading;
 
     partial void OnTotalRowsChanged(int value)
     {
@@ -228,13 +228,17 @@ public partial class QueryResultTableViewModel : ViewModelBase
             _allRows.AddRange(Rows);
         }
 
+        TotalRows = _allRows.Count;
+
         if (string.IsNullOrWhiteSpace(filter))
         {
             if (Rows.Count != _allRows.Count)
             {
                 Rows.ReplaceAll(_allRows);
-                TotalRows = Rows.Count;
             }
+            OnPropertyChanged(nameof(HasRows));
+            OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(PaginationStatusText));
             return;
         }
 
@@ -242,28 +246,32 @@ public partial class QueryResultTableViewModel : ViewModelBase
         var filtered = _allRows.Where(r => MatchesFilter(r, term)).ToList();
 
         Rows.ReplaceAll(filtered);
-        TotalRows = Rows.Count;
+        OnPropertyChanged(nameof(HasRows));
+        OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(PaginationStatusText));
     }
 
     private static bool MatchesFilter(QueryResultRow row, string term)
     {
-        if (row.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            row.Email.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            row.Role.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            row.Status.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            row.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase))
+        if (row.Values.Count > 0)
         {
-            return true;
+            foreach (var val in row.Values.Values)
+            {
+                if (val != null && val.Contains(term, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
-        foreach (var val in row.Values.Values)
-        {
-            if (val != null && val.Contains(term, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-        }
-        return false;
+        return (row.Name?.Contains(term, StringComparison.OrdinalIgnoreCase) == true) ||
+               (row.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) == true) ||
+               (row.Role?.Contains(term, StringComparison.OrdinalIgnoreCase) == true) ||
+               (row.Course?.Contains(term, StringComparison.OrdinalIgnoreCase) == true) ||
+               (row.Status?.Contains(term, StringComparison.OrdinalIgnoreCase) == true) ||
+               (row.CreatedAt?.Contains(term, StringComparison.OrdinalIgnoreCase) == true) ||
+               row.Id.ToString().Contains(term, StringComparison.OrdinalIgnoreCase);
     }
 
     public HashSet<string> PrimaryKeyColumns { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -458,7 +466,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
         string SourceDescription,
         Dictionary<string, ForeignKeyRelation> FkRelations,
         HashSet<string> PrimaryKeys,
-        TableSchemaDetail? Schema = null);
+        TableSchemaDetail? Schema = null,
+        string SearchFilter = "");
 
     private readonly Stack<TableNavigationState> _navigationHistory = new();
 
@@ -475,9 +484,10 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public void PushNavigationState(string sourceDescription)
     {
-        if (Rows.Count > 0 && !string.IsNullOrEmpty(CurrentTableName))
+        var sourceRows = _allRows.Count > 0 ? _allRows : Rows.ToList();
+        if (sourceRows.Count > 0 && !string.IsNullOrEmpty(CurrentTableName))
         {
-            var rowsCopy = new List<QueryResultRow>(Rows);
+            var rowsCopy = new List<QueryResultRow>(sourceRows);
             var fksCopy = new Dictionary<string, ForeignKeyRelation>(ForeignKeyRelations, StringComparer.OrdinalIgnoreCase);
             var pksCopy = new HashSet<string>(PrimaryKeyColumns, StringComparer.OrdinalIgnoreCase);
 
@@ -490,7 +500,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 sourceDescription,
                 fksCopy,
                 pksCopy,
-                CurrentTableSchema);
+                CurrentTableSchema,
+                SearchFilter);
 
             _navigationHistory.Push(state);
             CanNavigateBack = true;
@@ -513,8 +524,11 @@ public partial class QueryResultTableViewModel : ViewModelBase
             }
             else
             {
+                CurrentTableSchema = null;
+                ColumnMetadataMap.Clear();
                 PrepareTableMetadata(prev.PrimaryKeys, prev.FkRelations.Values);
             }
+            SearchFilter = prev.SearchFilter;
             SetResults(prev.Columns, prev.Rows, prev.ExecutionTime);
 
             LastQueryMessage = $"Returned to {prev.TableName} ({prev.Rows.Count} rows)";
@@ -810,14 +824,11 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
                 // Populate new rows
                 Rows.ReplaceAll(newRows);
+                TotalRows = _allRows.Count;
 
                 if (!string.IsNullOrWhiteSpace(SearchFilter))
                 {
                     ApplyFilter(SearchFilter);
-                }
-                else
-                {
-                    TotalRows = newRows.Count;
                 }
                 ExecutionTime = execTime;
 
@@ -831,12 +842,14 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 }
                 else
                 {
+                    PrimaryKeyColumns.Clear();
                     HasPrimaryKey = false;
                     PrimaryKeyColumnName = string.Empty;
                 }
 
                 OnPropertyChanged(nameof(HasRows));
                 OnPropertyChanged(nameof(ShowEmptyState));
+                OnPropertyChanged(nameof(PaginationStatusText));
             }
             catch (Exception ex)
             {
@@ -926,13 +939,6 @@ public partial class QueryResultTableViewModel : ViewModelBase
             return;
         }
 
-        var selectedCols = GetSelectedColumnsCallback?.Invoke();
-        if (selectedCols != null && selectedCols.Count > 1 && (selectedRows == null || selectedRows.Count <= 1))
-        {
-            DeleteColumns(selectedCols);
-            return;
-        }
-
         DeleteRow(selectedRows?.FirstOrDefault() ?? SelectedRow ?? Rows.FirstOrDefault());
     }
 
@@ -955,16 +961,6 @@ public partial class QueryResultTableViewModel : ViewModelBase
             string batchQuery = BuildBatchDeleteQuery(selectedRows);
             InsertQueryToEditorCallback?.Invoke(batchQuery);
             LastQueryMessage = $"Generated DELETE query for {selectedRows.Count} rows in SQL editor";
-            HasLastQueryMessage = true;
-            return;
-        }
-
-        var selectedCols = GetSelectedColumnsCallback?.Invoke();
-        if (selectedCols != null && selectedCols.Count > 1 && (selectedRows == null || selectedRows.Count <= 1))
-        {
-            string dropQuery = BuildDropColumnsQuery(selectedCols);
-            InsertQueryToEditorCallback?.Invoke(dropQuery);
-            LastQueryMessage = $"Generated ALTER TABLE DROP COLUMN query for {selectedCols.Count} columns";
             HasLastQueryMessage = true;
             return;
         }
@@ -1018,12 +1014,19 @@ public partial class QueryResultTableViewModel : ViewModelBase
             var rowSet = new HashSet<QueryResultRow>(rows);
             _allRows.RemoveAll(r => rowSet.Contains(r));
             Rows.RemoveRange(rows);
+            if (SelectedRow != null && rowSet.Contains(SelectedRow))
+            {
+                SelectedRow = null;
+            }
 
             for (int i = 0; i < Rows.Count; i++)
             {
                 Rows[i].RowIndex = i + 1;
             }
-            TotalRows = Rows.Count;
+            TotalRows = _allRows.Count;
+            OnPropertyChanged(nameof(HasRows));
+            OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(PaginationStatusText));
             InsertQueryToEditorCallback?.Invoke(query);
             LastQueryMessage = $"Deleted {rows.Count} rows: {query}";
             HasLastQueryMessage = true;
@@ -1039,23 +1042,56 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public string BuildBatchDeleteQuery(IReadOnlyList<QueryResultRow> rows)
     {
-        string escapedTable = FormatIdentifier(CurrentTableName, CurrentDatabaseType);
-        string pkCol = PrimaryKeyColumns.FirstOrDefault() ?? FindIdColumn(rows[0]);
+        if (rows == null || rows.Count == 0) return string.Empty;
 
-        if (!string.IsNullOrEmpty(pkCol) && rows.All(r => !string.IsNullOrEmpty(r[pkCol])))
+        string escapedTable = FormatIdentifier(CurrentTableName, CurrentDatabaseType);
+
+        if (PrimaryKeyColumns.Count <= 1)
         {
-            string escapedPk = FormatIdentifier(pkCol, CurrentDatabaseType);
-            var idList = rows.Select(r => FormatLiteralOrNumber(r[pkCol], CurrentDatabaseType));
-            return $"DELETE FROM {escapedTable} WHERE {escapedPk} IN ({string.Join(", ", idList)});";
+            string pkCol = PrimaryKeyColumns.FirstOrDefault() ?? FindIdColumn(rows[0]);
+            if (!string.IsNullOrEmpty(pkCol) &&
+                rows.All(r =>
+                {
+                    string v = r[pkCol];
+                    return !string.IsNullOrEmpty(v) && !string.Equals(v, "NULL", StringComparison.OrdinalIgnoreCase);
+                }))
+            {
+                string escapedPk = FormatIdentifier(pkCol, CurrentDatabaseType);
+                var idList = rows.Select(r => FormatLiteralOrNumber(r[pkCol], CurrentDatabaseType));
+                return $"DELETE FROM {escapedTable} WHERE {escapedPk} IN ({string.Join(", ", idList)});";
+            }
         }
 
         var whereClauses = rows.Select(r => $"({BuildWhereClause(r, CurrentDatabaseType)})");
         return $"DELETE FROM {escapedTable} WHERE {string.Join(" OR ", whereClauses)};";
     }
 
+    private static bool IsSqlSafeNumericLiteral(string? val)
+    {
+        if (string.IsNullOrWhiteSpace(val)) return false;
+        string s = val.Trim();
+        if (s != val) return false;
+
+        // Preserve leading-zero codes / phone numbers (e.g. "00701", "09939269677") as strings,
+        // while still allowing "0", "-0", "0.5", "-0.5".
+        int signOffset = (s[0] == '-' || s[0] == '+') ? 1 : 0;
+        if (s.Length - signOffset > 1 && s[signOffset] == '0' && s[signOffset + 1] != '.')
+        {
+            return false;
+        }
+
+        if (long.TryParse(s, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out _))
+        {
+            return true;
+        }
+
+        return double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d)
+               && double.IsFinite(d);
+    }
+
     private static string FormatLiteralOrNumber(string val, DatabaseType dbType)
     {
-        if (long.TryParse(val, out _) || double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+        if (IsSqlSafeNumericLiteral(val))
         {
             return val;
         }
@@ -1098,6 +1134,13 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 .Where(c => !colSet.Contains(c))
                 .ToList();
 
+            foreach (var col in columns)
+            {
+                PrimaryKeyColumns.Remove(col);
+                ForeignKeyRelations.Remove(col);
+                ColumnMetadataMap.Remove(col);
+            }
+
             foreach (var r in Rows)
             {
                 foreach (var col in columns)
@@ -1116,7 +1159,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 }
             }
 
-            SetResults(remaining, Rows.ToList(), ExecutionTime);
+            var backingRows = _allRows.Count > 0 ? _allRows.ToList() : Rows.ToList();
+            SetResults(remaining, backingRows, ExecutionTime);
             InsertQueryToEditorCallback?.Invoke(query);
             LastQueryMessage = $"Dropped {columns.Count} column(s): {string.Join(", ", columns)}";
             HasLastQueryMessage = true;
@@ -1176,12 +1220,20 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         if (success)
         {
+            _allRows.Remove(row);
             Rows.Remove(row);
+            if (ReferenceEquals(SelectedRow, row))
+            {
+                SelectedRow = null;
+            }
             for (int i = 0; i < Rows.Count; i++)
             {
                 Rows[i].RowIndex = i + 1;
             }
-            TotalRows = Rows.Count;
+            TotalRows = _allRows.Count;
+            OnPropertyChanged(nameof(HasRows));
+            OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(PaginationStatusText));
             InsertQueryToEditorCallback?.Invoke(query);
             LastQueryMessage = $"Row deleted: {query}";
             HasLastQueryMessage = true;
@@ -1248,7 +1300,16 @@ public partial class QueryResultTableViewModel : ViewModelBase
             return string.Join(" AND ", conditions);
         }
 
-        return "1 = 1";
+        // Match explicit empty-string columns if present, otherwise emit safe false guard (never 1 = 1)
+        foreach (var kvp in row.Values)
+        {
+            if (string.Equals(kvp.Key, "Row #", StringComparison.OrdinalIgnoreCase)) continue;
+            if (string.Equals(kvp.Key, "RowIndex", StringComparison.OrdinalIgnoreCase)) continue;
+            conditions.Add($"{FormatIdentifier(kvp.Key, dbType)} = ''");
+            if (conditions.Count >= 4) break;
+        }
+
+        return conditions.Count > 0 ? string.Join(" AND ", conditions) : "1 = 0";
     }
 
     private static string FormatCondition(string col, string val, DatabaseType dbType)
@@ -1258,7 +1319,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
         {
             return $"{escapedCol} IS NULL";
         }
-        if (long.TryParse(val, out _) || double.TryParse(val, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+        if (IsSqlSafeNumericLiteral(val))
         {
             return $"{escapedCol} = {val}";
         }
@@ -1270,10 +1331,12 @@ public partial class QueryResultTableViewModel : ViewModelBase
         foreach (var key in row.Values.Keys)
         {
             if (string.Equals(key, "id", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, "user_id", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(key, "userid", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(key, "guid", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(key, "uuid", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(key, "pk", StringComparison.OrdinalIgnoreCase) ||
                 key.EndsWith("_id", StringComparison.OrdinalIgnoreCase) ||
-                (key.EndsWith("id", StringComparison.OrdinalIgnoreCase) && key.Length > 2))
+                key.EndsWith("_pk", StringComparison.OrdinalIgnoreCase) ||
+                (key.Length > 2 && (key.EndsWith("Id", StringComparison.Ordinal) || key.EndsWith("ID", StringComparison.Ordinal))))
             {
                 return key;
             }
@@ -1285,9 +1348,15 @@ public partial class QueryResultTableViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(identifier)) return identifier;
 
-        if (identifier.Contains('.'))
+        string trimmed = identifier.Trim();
+        bool hasMatchingOuterQuotes = trimmed.Length >= 2 &&
+            ((trimmed[0] == '[' && trimmed[^1] == ']' && !trimmed[1..^1].Contains(']')) ||
+             (trimmed[0] == '"' && trimmed[^1] == '"' && !trimmed[1..^1].Contains('"')) ||
+             (trimmed[0] == '`' && trimmed[^1] == '`' && !trimmed[1..^1].Contains('`')));
+
+        if (!hasMatchingOuterQuotes && trimmed.Contains('.'))
         {
-            var parts = identifier.Split('.');
+            var parts = trimmed.Split('.');
             for (int i = 0; i < parts.Length; i++)
             {
                 parts[i] = FormatIdentifier(parts[i], dbType);
@@ -1295,13 +1364,13 @@ public partial class QueryResultTableViewModel : ViewModelBase
             return string.Join(".", parts);
         }
 
-        string clean = identifier.Trim('[', ']', '"', '`');
+        string clean = hasMatchingOuterQuotes ? trimmed[1..^1] : trimmed;
 
         return dbType switch
         {
-            DatabaseType.MSSQL => $"[{clean}]",
-            DatabaseType.MySQL => $"`{clean}`",
-            DatabaseType.PostgreSQL or DatabaseType.SQLite => $"\"{clean}\"",
+            DatabaseType.MSSQL => $"[{clean.Replace("]", "]]")}]",
+            DatabaseType.MySQL => $"`{clean.Replace("`", "``")}`",
+            DatabaseType.PostgreSQL or DatabaseType.SQLite => $"\"{clean.Replace("\"", "\"\"")}\"",
             _ => clean
         };
     }

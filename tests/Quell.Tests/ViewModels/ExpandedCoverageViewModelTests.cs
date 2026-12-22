@@ -321,10 +321,10 @@ public class ExpandedCoverageViewModelTests
         vm.DismissMessageCommand.Execute(null);
         Assert.False(vm.HasLastQueryMessage);
 
-        // Fallback WHERE clause with no PK / no ID / all empty
+        // Fallback WHERE clause with no PK / no ID / all empty must safely return 1 = 0 (never 1 = 1)
         vm.ClearMetadata();
         var emptyRow = new QueryResultRow();
-        Assert.Equal("1 = 1", vm.BuildWhereClause(emptyRow, DatabaseType.SQLite));
+        Assert.Equal("1 = 0", vm.BuildWhereClause(emptyRow, DatabaseType.SQLite));
 
         // Multi-row multi-col paste
         vm.CurrentTableName = "Users";
