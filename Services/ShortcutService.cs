@@ -11,6 +11,7 @@ namespace Quell.Services;
 public static class ShortcutActions
 {
     public const string RunQuery = "RunQuery";
+    public const string DryRunQuery = "DryRunQuery";
     public const string SaveQuery = "SaveQuery";
     public const string NewTab = "NewTab";
     public const string CloseTab = "CloseTab";
@@ -67,6 +68,7 @@ public class ShortcutService
     public static readonly IReadOnlyList<ShortcutItem> DefaultDefinitions = new List<ShortcutItem>
     {
         new() { Id = ShortcutActions.RunQuery, Name = "Execute Active Query", Category = "Query & Execution", DefaultGesture = "F5", CurrentGesture = "F5", Description = "Executes the active query or selected SQL text in the editor." },
+        new() { Id = ShortcutActions.DryRunQuery, Name = "Dry Run / Preview Impact", Category = "Query & Execution", DefaultGesture = "Shift+F5", CurrentGesture = "Shift+F5", Description = "Previews UPDATE/DELETE/INSERT blast radius and Before/After diff before committing." },
         new() { Id = ShortcutActions.SaveQuery, Name = "Save Query", Category = "File & Editor", DefaultGesture = "Ctrl+S", CurrentGesture = "Ctrl+S", Description = "Saves active SQL query buffer to persistent SQLite storage." },
         new() { Id = ShortcutActions.NewTab, Name = "New Query Tab", Category = "File & Editor", DefaultGesture = "Ctrl+N", CurrentGesture = "Ctrl+N", Description = "Opens a new empty SQL editor tab in the main workspace." },
         new() { Id = ShortcutActions.CloseTab, Name = "Close Query Tab", Category = "File & Editor", DefaultGesture = "Ctrl+W", CurrentGesture = "Ctrl+W", Description = "Closes the currently active query tab." },

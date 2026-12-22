@@ -1525,13 +1525,7 @@ public partial class QueryResultTableComponent : UserControl
                 command: _viewModel?.CopyCellCommand,
                 symbol: FASymbol.Copy,
                 gesture: "Ctrl+C",
-                isEnabled: ctx => _viewModel?.HasRows == true && ctx.CanCopy)
-            .AddItem(
-                header: "Paste",
-                command: _viewModel?.PasteCellCommand,
-                symbol: FASymbol.Paste,
-                gesture: "Ctrl+V",
-                isEnabled: CanMutateCell);
+                isEnabled: ctx => _viewModel?.HasRows == true && ctx.CanCopy);
     }
 
     private Control? FindCellControl(QueryResultRow row, DataGridColumn? column)
