@@ -1,0 +1,278 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:b="using:Quell.Behaviors"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+             x:Class="Quell.Components.DryRunModalComponent"
+             x:DataType="vm:DryRunModalViewModel"
+             IsVisible="{Binding IsOpen}">
+
+    <!-- Safe & Isolated Blast-Radius Dry Run Pre-Flight Modal -->
+    <Grid>
+        <Border Classes="modal-backdrop"
+                Cursor="Hand"
+                Focusable="False"
+                FocusAdorner="{x:Null}"
+                Background="{DynamicResource AppModalOverlayBrush}"
+                PointerPressed="OnBackdropPointerPressed"/>
+
+        <Border Classes="modal-dialog-card"
+                Focusable="False"
+                Width="560"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center">
+            <i:Interaction.Behaviors>
+                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220"/>
+            </i:Interaction.Behaviors>
+
+            <Grid RowDefinitions="Auto, *, Auto">
+
+                <!-- 1. Header -->
+                <Border Grid.Row="0" Classes="quell-modal-header">
+                    <Grid ColumnDefinitions="Auto, *, Auto">
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource AppWarningBackgroundBrush}"
+                                BorderBrush="{DynamicResource AppWarningBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Width="32"
+                                Height="32"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center">
+                            <ic:SymbolIcon Symbol="ShieldCheckmark"
+                                           FontSize="16"
+                                           Foreground="{DynamicResource AppWarningForegroundBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                        </Border>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ModalTitle}"
+                                       Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                       FontSize="14"
+                                       FontWeight="Bold"/>
+                            <TextBlock Text="{Binding ModalSubtitle}"
+                                       Foreground="{DynamicResource AppTextMutedBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <Button Grid.Column="2"
+                                Classes="classic-menu-btn"
+                                Command="{Binding CancelCommand}"
+                                Padding="6,2"
+                                MinHeight="22"
+                                ToolTip.Tip="Close (Esc)">
+                            <ui:FASymbolIcon Symbol="Dismiss" FontSize="10"/>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <!-- 2. Body -->
+                <StackPanel Grid.Row="1" Margin="18,14" Spacing="12">
+
+                    <!-- Safety & Isolation Banner -->
+                    <Border Background="{DynamicResource AppSuccessBackgroundBrush}"
+                            BorderBrush="{DynamicResource AppSuccessBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10"
+                            IsVisible="{Binding IsTransactionMode}">
+                        <Grid ColumnDefinitions="Auto, *">
+                            <ic:SymbolIcon Grid.Column="0"
+                                           Symbol="LockClosed"
+                                           FontSize="16"
+                                           Foreground="{DynamicResource AppSuccessForegroundBrush}"
+                                           VerticalAlignment="Top"
+                                           Margin="0,1,10,0"/>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="{Binding ModeBadgeText}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AppSuccessForegroundBrush}"/>
+                                <TextBlock Text="{Binding SafetyExplanationText}"
+                                           FontSize="11.5"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- No-Lock Mode Info Banner -->
+                    <Border Background="{DynamicResource AppChipActiveBackgroundBrush}"
+                            BorderBrush="{DynamicResource AppAccentBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12,10"
+                            IsVisible="{Binding IsNoLockEstimate}">
+                        <Grid ColumnDefinitions="Auto, *">
+                            <ic:SymbolIcon Grid.Column="0"
+                                           Symbol="Eye"
+                                           FontSize="16"
+                                           Foreground="{DynamicResource AppChipActiveForegroundBrush}"
+                                           VerticalAlignment="Top"
+                                           Margin="0,1,10,0"/>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="{Binding ModeBadgeText}"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AppChipActiveForegroundBrush}"/>
+                                <TextBlock Text="{Binding SafetyExplanationText}"
+                                           FontSize="11.5"
+                                           LineHeight="17"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Target Context Pills -->
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Border Background="{DynamicResource AppSurfaceBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="8,3">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <ic:SymbolIcon Symbol="Database" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding TargetDatabaseName}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Background="{DynamicResource AppSurfaceBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="8,3">
+                            <TextBlock Text="{Binding DatabaseDialect}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AppTextSecondaryBrush}" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Background="{DynamicResource AppSurfaceBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="8,3">
+                            <TextBlock Text="{Binding OperationSummary}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Unfiltered / Analyzer Warning -->
+                    <Border Background="{DynamicResource AppWarningBackgroundBrush}"
+                            BorderBrush="{DynamicResource AppWarningBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,7"
+                            IsVisible="{Binding HasUnfilteredWarning}">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <ic:SymbolIcon Symbol="Warning" FontSize="13" Foreground="{DynamicResource AppWarningForegroundBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding UnfilteredWarning}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource AppWarningForegroundBrush}"
+                                       VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- User SQL Query Preview -->
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="QUERY TO PREVIEW"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   LetterSpacing="0.8"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"/>
+                        <Border Background="{DynamicResource AppInputBackgroundBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="8">
+                            <TextBox Text="{Binding QueryText, Mode=TwoWay}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     MinHeight="84"
+                                     MaxHeight="170"
+                                     FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                                     FontSize="12"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Padding="2"
+                                     Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- No-Lock Toggle Option -->
+                    <Border Background="{DynamicResource AppSurfaceBrush}"
+                            BorderBrush="{DynamicResource AppBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="10,8">
+                        <CheckBox IsChecked="{Binding IsNoLockEstimate, Mode=TwoWay}"
+                                  Cursor="Hand">
+                            <StackPanel Spacing="2" Margin="4,0,0,0">
+                                <TextBlock Text="No-Lock Mode (Read-Only Pre-Flight SELECT Estimate)"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                <TextBlock Text="Recommended for busy production databases: avoids opening a write transaction or holding row locks while you inspect the impact."
+                                           FontSize="10.5"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </Border>
+
+                    <!-- Never Show Suggestion Again (Manual Run F5 Interception Only) -->
+                    <CheckBox IsVisible="{Binding IsSuggestionMode}"
+                              IsChecked="{Binding DontShowAgain, Mode=TwoWay}"
+                              Cursor="Hand"
+                              Margin="2,0,0,0">
+                        <TextBlock Text="Don't show this suggestion again (always run mutations directly on F5)"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                   VerticalAlignment="Center"/>
+                    </CheckBox>
+                </StackPanel>
+
+                <!-- 3. Footer -->
+                <Border Grid.Row="2" Classes="quell-modal-footer">
+                    <Grid ColumnDefinitions="Auto, *, Auto">
+                        <Button Grid.Column="0"
+                                Classes="classic-tool-btn"
+                                Content="Cancel"
+                                Command="{Binding CancelCommand}"/>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                            <Button Classes="classic-tool-btn"
+                                    IsVisible="{Binding IsSuggestionMode}"
+                                    Command="{Binding RunDirectlyCommand}"
+                                    ToolTip.Tip="Execute the query directly without Dry Run preview">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <ui:FASymbolIcon Symbol="Play" FontSize="10" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Run Directly" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Classes="quell-btn-primary"
+                                    Padding="14,6"
+                                    Command="{Binding ConfirmCommand}">
+                                <i:Interaction.Behaviors>
+                                    <b:GpuButtonPressBehavior PressScale="0.94"/>
+                                </i:Interaction.Behaviors>
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <ic:SymbolIcon Symbol="ShieldCheckmark" FontSize="13" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ConfirmButtonText}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
