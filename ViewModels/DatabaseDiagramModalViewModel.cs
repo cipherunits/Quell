@@ -21,6 +21,8 @@ public class DiagramColumnItem
     public bool IsForeignKey { get; set; }
     public string? ReferencedTable { get; set; }
     public string? ReferencedColumn { get; set; }
+    public ForeignKeyReferentialAction DeleteRule { get; set; } = ForeignKeyReferentialAction.NoAction;
+    public ForeignKeyReferentialAction UpdateRule { get; set; } = ForeignKeyReferentialAction.NoAction;
 
     public string BadgeText => IsPrimaryKey ? "PK" : (IsForeignKey ? "FK" : string.Empty);
     public string FullDisplay => $"{ColumnName} : {DataType}";
@@ -92,7 +94,9 @@ public partial class DiagramTableItem : ObservableObject
                 IsPrimaryKey = col.IsPrimaryKey,
                 IsForeignKey = col.IsForeignKey,
                 ReferencedTable = col.ReferencedTable,
-                ReferencedColumn = col.ReferencedColumn
+                ReferencedColumn = col.ReferencedColumn,
+                DeleteRule = col.DeleteRule,
+                UpdateRule = col.UpdateRule
             });
         }
 

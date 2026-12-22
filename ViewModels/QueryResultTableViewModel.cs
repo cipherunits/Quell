@@ -1,6 +1,7 @@
 using Quell.Services;
 using Quell.Services.DatabaseProviders;
 using Quell.Services.DemoData;
+using Quell.Services.TimeMachine;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -763,6 +764,34 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public Func<int, int, IReadOnlyList<PasteCellSlot>>? ResolvePasteTargetsCallback { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UndoButtonTooltip))]
+    private bool _canUndoLastDbEdit;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UndoButtonTooltip))]
+    private string _lastUndoDescription = string.Empty;
+
+    [ObservableProperty]
+    private bool _isUndoingDbEdit;
+
+    public string UndoButtonTooltip => CanUndoLastDbEdit && !string.IsNullOrWhiteSpace(LastUndoDescription)
+        ? $"Undo Last DB Edit: {LastUndoDescription}"
+        : "No committed grid edit or delete to undo for this database";
+
+    private sealed record DemoUndoEntry(
+        string SummaryText,
+        GridMutationType OperationType,
+        List<(QueryResultRow Row, string ColumnName, string OldValue)>? CellEdits = null,
+        List<(QueryResultRow Row, int OriginalIndex)>? DeletedRows = null);
+
+    private readonly Stack<DemoUndoEntry> _demoUndoStack = new();
+
+    public Func<GridMutationType, string, DatabaseType, string, string, int, string, Task>? RecordGridMutationCallback { get; set; }
+    public Func<Task<GridMutationAuditRecord?>>? GetLatestUndoMutationCallback { get; set; }
+    public Func<GridMutationAuditRecord, Task<(bool Success, string Message)>>? ExecuteUndoMutationCallback { get; set; }
+    public Func<string, IReadOnlyList<string>, Task<bool>>? CheckIdentityColumnCallback { get; set; }
+
     public event Action<IReadOnlyList<string>>? ColumnsChanged;
 
     public BulkObservableCollection<QueryResultRow> Rows { get; } = new();
@@ -773,6 +802,18 @@ public partial class QueryResultTableViewModel : ViewModelBase
         {
             LastQueryMessage = msg;
             HasLastQueryMessage = true;
+        };
+
+        EditCellModal.OnLocalMutationCommittedCallback = (opType, summary, changes) =>
+        {
+            if (!HasLiveConnection && changes.Count > 0)
+            {
+                _demoUndoStack.Push(new DemoUndoEntry(
+                    summary,
+                    opType,
+                    CellEdits: changes.Select(c => (c.Row, c.ColumnName, c.OldValue)).ToList()));
+                _ = RefreshUndoStateAsync();
+            }
         };
 
         ApplyTableCustomization(ThemeService.Instance.CurrentTableCustomization);
@@ -1007,6 +1048,19 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public async Task<bool> ExecuteBatchDeleteAsync(IReadOnlyList<QueryResultRow> rows, string query)
     {
+        bool hasIdentity = false;
+        if (HasLiveConnection && CheckIdentityColumnCallback != null && !string.IsNullOrWhiteSpace(CurrentTableName) && PrimaryKeyColumns.Count > 0)
+        {
+            hasIdentity = await CheckIdentityColumnCallback.Invoke(CurrentTableName, PrimaryKeyColumns.ToList());
+        }
+
+        string inverseSql = InverseSqlGenerator.BuildInverseForDelete(
+            CurrentTableName,
+            rows,
+            _lastColumns,
+            CurrentDatabaseType,
+            hasIdentity);
+
         bool success = true;
         if (ExecuteQueryCallback != null)
         {
@@ -1015,6 +1069,11 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         if (success)
         {
+            var deletedWithIdx = rows
+                .Select(r => (Row: r, OriginalIndex: Rows.IndexOf(r)))
+                .OrderBy(x => x.OriginalIndex)
+                .ToList();
+
             var rowSet = new HashSet<QueryResultRow>(rows);
             _allRows.RemoveAll(r => rowSet.Contains(r));
             Rows.RemoveRange(rows);
@@ -1025,6 +1084,28 @@ public partial class QueryResultTableViewModel : ViewModelBase
             }
             TotalRows = Rows.Count;
             InsertQueryToEditorCallback?.Invoke(query);
+
+            if (HasLiveConnection && RecordGridMutationCallback != null && !string.IsNullOrWhiteSpace(inverseSql))
+            {
+                await RecordGridMutationCallback.Invoke(
+                    GridMutationType.BatchDelete,
+                    CurrentTableName,
+                    CurrentDatabaseType,
+                    query,
+                    inverseSql,
+                    rows.Count,
+                    $"Delete {rows.Count} rows from {CurrentTableName}");
+                await RefreshUndoStateAsync();
+            }
+            else if (!HasLiveConnection)
+            {
+                _demoUndoStack.Push(new DemoUndoEntry(
+                    $"Delete {rows.Count} rows from {CurrentTableName}",
+                    GridMutationType.BatchDelete,
+                    DeletedRows: deletedWithIdx));
+                await RefreshUndoStateAsync();
+            }
+
             LastQueryMessage = $"Deleted {rows.Count} rows: {query}";
             HasLastQueryMessage = true;
             return true;
@@ -1168,6 +1249,19 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public async Task<bool> ExecuteDeleteAsync(QueryResultRow row, string query)
     {
+        bool hasIdentity = false;
+        if (HasLiveConnection && CheckIdentityColumnCallback != null && !string.IsNullOrWhiteSpace(CurrentTableName) && PrimaryKeyColumns.Count > 0)
+        {
+            hasIdentity = await CheckIdentityColumnCallback.Invoke(CurrentTableName, PrimaryKeyColumns.ToList());
+        }
+
+        string inverseSql = InverseSqlGenerator.BuildInverseForDelete(
+            CurrentTableName,
+            new[] { row },
+            _lastColumns,
+            CurrentDatabaseType,
+            hasIdentity);
+
         bool success = true;
         if (ExecuteQueryCallback != null)
         {
@@ -1176,6 +1270,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         if (success)
         {
+            int oldIdx = Rows.IndexOf(row);
+            _allRows.Remove(row);
             Rows.Remove(row);
             for (int i = 0; i < Rows.Count; i++)
             {
@@ -1183,6 +1279,28 @@ public partial class QueryResultTableViewModel : ViewModelBase
             }
             TotalRows = Rows.Count;
             InsertQueryToEditorCallback?.Invoke(query);
+
+            if (HasLiveConnection && RecordGridMutationCallback != null && !string.IsNullOrWhiteSpace(inverseSql))
+            {
+                await RecordGridMutationCallback.Invoke(
+                    GridMutationType.Delete,
+                    CurrentTableName,
+                    CurrentDatabaseType,
+                    query,
+                    inverseSql,
+                    1,
+                    $"Delete 1 row from {CurrentTableName}");
+                await RefreshUndoStateAsync();
+            }
+            else if (!HasLiveConnection)
+            {
+                _demoUndoStack.Push(new DemoUndoEntry(
+                    $"Delete 1 row from {CurrentTableName}",
+                    GridMutationType.Delete,
+                    DeletedRows: new List<(QueryResultRow, int)> { (row, oldIdx) }));
+                await RefreshUndoStateAsync();
+            }
+
             LastQueryMessage = $"Row deleted: {query}";
             HasLastQueryMessage = true;
             return true;
@@ -1454,7 +1572,14 @@ public partial class QueryResultTableViewModel : ViewModelBase
             foreach (var edit in edits)
             {
                 edit.Row[edit.ColumnName] = edit.NewValue;
+                edit.Row.OriginalValues[edit.ColumnName] = edit.NewValue;
             }
+
+            _demoUndoStack.Push(new DemoUndoEntry(
+                edits.Count == 1 ? $"Paste {CurrentTableName}.{edits[0].ColumnName}" : $"Paste {edits.Count} cells in {CurrentTableName}",
+                edits.Count == 1 ? GridMutationType.Update : GridMutationType.BatchUpdate,
+                CellEdits: edits.Select(e => (e.Row, e.ColumnName, e.OldValue)).ToList()));
+            await RefreshUndoStateAsync();
 
             LastQueryMessage = edits.Count == 1
                 ? $"Pasted value into {edits[0].ColumnName} (offline mode)"
@@ -1498,9 +1623,21 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
         int appliedCells = 0;
         string? errorMsg = null;
+        var appliedForwardSqls = new List<string>();
+        var appliedInverseSqls = new List<string>();
+        var pkList = PrimaryKeyColumns.ToList();
 
         foreach (var group in rowGroups)
         {
+            string rowInverseSql = string.Join("\n", group.Cells.Select(c =>
+                InverseSqlGenerator.BuildInverseForSingleUpdate(
+                    CurrentTableName,
+                    c.ColumnName,
+                    c.NewValue,
+                    group.Row,
+                    CurrentDatabaseType,
+                    pkList)));
+
             bool success = true;
             string? rowError = null;
 
@@ -1519,12 +1656,31 @@ public partial class QueryResultTableViewModel : ViewModelBase
                 break;
             }
 
+            appliedForwardSqls.Add(group.Sql);
+            if (!string.IsNullOrWhiteSpace(rowInverseSql))
+            {
+                appliedInverseSqls.Add(rowInverseSql);
+            }
+
             foreach (var cell in group.Cells)
             {
                 group.Row[cell.ColumnName] = cell.NewValue;
                 group.Row.OriginalValues[cell.ColumnName] = cell.NewValue;
                 appliedCells++;
             }
+        }
+
+        if (appliedCells > 0 && RecordGridMutationCallback != null && appliedInverseSqls.Count > 0)
+        {
+            await RecordGridMutationCallback.Invoke(
+                appliedCells == 1 ? GridMutationType.Update : GridMutationType.BatchUpdate,
+                CurrentTableName,
+                CurrentDatabaseType,
+                string.Join("\n", appliedForwardSqls),
+                string.Join("\n", appliedInverseSqls),
+                rowGroups.Count,
+                $"Paste {appliedCells} cell(s) in {CurrentTableName}");
+            await RefreshUndoStateAsync();
         }
 
         if (!string.IsNullOrEmpty(errorMsg))
@@ -1695,5 +1851,145 @@ public partial class QueryResultTableViewModel : ViewModelBase
             return;
 
         await ClipboardService.CopyTextAsync(text);
+    }
+
+    public async Task RefreshUndoStateAsync()
+    {
+        void SetUndoProps(bool canUndo, string description)
+        {
+            void Apply()
+            {
+                CanUndoLastDbEdit = canUndo;
+                LastUndoDescription = description;
+            }
+
+            try
+            {
+                Apply();
+            }
+            catch
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+            }
+        }
+
+        if (!HasLiveConnection)
+        {
+            if (_demoUndoStack.Count > 0)
+            {
+                var top = _demoUndoStack.Peek();
+                SetUndoProps(true, $"{top.SummaryText} (Demo Mode)");
+            }
+            else
+            {
+                SetUndoProps(false, string.Empty);
+            }
+            return;
+        }
+
+        if (GetLatestUndoMutationCallback == null)
+        {
+            SetUndoProps(false, string.Empty);
+            return;
+        }
+
+        try
+        {
+            var latest = await GetLatestUndoMutationCallback.Invoke();
+            SetUndoProps(latest != null, latest != null ? $"{latest.SummaryText} ({latest.ExecutedAt})" : string.Empty);
+        }
+        catch
+        {
+            SetUndoProps(false, string.Empty);
+        }
+    }
+
+    [RelayCommand]
+    public async Task UndoLastDbEditAsync()
+    {
+        if (IsUndoingDbEdit)
+            return;
+
+        if (!HasLiveConnection)
+        {
+            if (_demoUndoStack.Count == 0)
+            {
+                CanUndoLastDbEdit = false;
+                LastUndoDescription = string.Empty;
+                LastQueryMessage = "No demo grid edit or delete left to undo.";
+                HasLastQueryMessage = true;
+                return;
+            }
+
+            var entry = _demoUndoStack.Pop();
+            if (entry.OperationType.IsDelete() && entry.DeletedRows != null)
+            {
+                foreach (var (row, origIdx) in entry.DeletedRows)
+                {
+                    int insertIdx = origIdx >= 0 && origIdx <= Rows.Count ? origIdx : Rows.Count;
+                    Rows.Insert(insertIdx, row);
+                    if (!_allRows.Contains(row))
+                    {
+                        _allRows.Insert(Math.Min(insertIdx, _allRows.Count), row);
+                    }
+                }
+                for (int i = 0; i < Rows.Count; i++)
+                {
+                    Rows[i].RowIndex = i + 1;
+                }
+                TotalRows = Rows.Count;
+            }
+            else if (entry.CellEdits != null)
+            {
+                foreach (var (row, colName, oldVal) in entry.CellEdits)
+                {
+                    row[colName] = oldVal;
+                    row.OriginalValues[colName] = oldVal;
+                }
+            }
+
+            LastQueryMessage = $"Undone: {entry.SummaryText}";
+            HasLastQueryMessage = true;
+            await RefreshUndoStateAsync();
+            return;
+        }
+
+        if (GetLatestUndoMutationCallback == null || ExecuteUndoMutationCallback == null)
+            return;
+
+        IsUndoingDbEdit = true;
+        try
+        {
+            var latest = await GetLatestUndoMutationCallback.Invoke();
+            if (latest == null)
+            {
+                CanUndoLastDbEdit = false;
+                LastUndoDescription = string.Empty;
+                LastQueryMessage = "No committed grid edit or delete left to undo.";
+                HasLastQueryMessage = true;
+                return;
+            }
+
+            var (success, message) = await ExecuteUndoMutationCallback.Invoke(latest);
+            if (success)
+            {
+                LastQueryMessage = $"Undone: {latest.SummaryText}";
+                HasLastQueryMessage = true;
+                await RefreshUndoStateAsync();
+                if (RefreshCallback != null)
+                {
+                    await RefreshCallback.Invoke();
+                }
+            }
+            else
+            {
+                LastQueryMessage = $"Undo failed: {message}";
+                HasLastQueryMessage = true;
+            }
+        }
+        finally
+        {
+            IsUndoingDbEdit = false;
+        }
     }
 }

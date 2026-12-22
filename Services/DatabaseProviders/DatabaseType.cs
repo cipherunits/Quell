@@ -72,3 +72,45 @@ public static class DatabaseTypeExtensions
         _ => "MSSQL"
     };
 }
+
+public enum ForeignKeyReferentialAction
+{
+    NoAction,
+    Cascade,
+    SetNull,
+    SetDefault,
+    Restrict
+}
+
+public static class ForeignKeyReferentialActionExtensions
+{
+    public static ForeignKeyReferentialAction Parse(
+        string? value,
+        ForeignKeyReferentialAction defaultValue = ForeignKeyReferentialAction.NoAction)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return defaultValue;
+        }
+
+        return value.Trim().ToUpperInvariant().Replace('_', ' ') switch
+        {
+            "CASCADE" => ForeignKeyReferentialAction.Cascade,
+            "SET NULL" => ForeignKeyReferentialAction.SetNull,
+            "SET DEFAULT" => ForeignKeyReferentialAction.SetDefault,
+            "RESTRICT" => ForeignKeyReferentialAction.Restrict,
+            "NO ACTION" => ForeignKeyReferentialAction.NoAction,
+            _ => defaultValue
+        };
+    }
+
+    public static string ToSqlDisplay(this ForeignKeyReferentialAction action) => action switch
+    {
+        ForeignKeyReferentialAction.Cascade => "CASCADE",
+        ForeignKeyReferentialAction.SetNull => "SET NULL",
+        ForeignKeyReferentialAction.SetDefault => "SET DEFAULT",
+        ForeignKeyReferentialAction.Restrict => "RESTRICT",
+        ForeignKeyReferentialAction.NoAction => "NO ACTION",
+        _ => "NO ACTION"
+    };
+}

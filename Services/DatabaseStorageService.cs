@@ -165,6 +165,72 @@ public class TableCustomizationRecord
     public string GridLinesMode { get; set; } = "All";
 }
 
+public enum GridMutationType
+{
+    Update,
+    BatchUpdate,
+    Delete,
+    BatchDelete
+}
+
+public static class GridMutationTypeExtensions
+{
+    public static string ToStorageString(this GridMutationType mutationType) => mutationType switch
+    {
+        GridMutationType.Update => "UPDATE",
+        GridMutationType.BatchUpdate => "BATCH_UPDATE",
+        GridMutationType.Delete => "DELETE",
+        GridMutationType.BatchDelete => "BATCH_DELETE",
+        _ => "UPDATE"
+    };
+
+    public static GridMutationType Parse(string? value, GridMutationType defaultValue = GridMutationType.Update)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return defaultValue;
+        }
+
+        return value.Trim().ToUpperInvariant().Replace(' ', '_') switch
+        {
+            "UPDATE" => GridMutationType.Update,
+            "BATCH_UPDATE" or "PASTE" => GridMutationType.BatchUpdate,
+            "DELETE" => GridMutationType.Delete,
+            "BATCH_DELETE" => GridMutationType.BatchDelete,
+            _ => defaultValue
+        };
+    }
+
+    public static bool IsDelete(this GridMutationType mutationType) =>
+        mutationType is GridMutationType.Delete or GridMutationType.BatchDelete;
+
+    public static string ToDisplayLabel(this GridMutationType mutationType) => mutationType switch
+    {
+        GridMutationType.Update => "Update",
+        GridMutationType.BatchUpdate => "Batch Update",
+        GridMutationType.Delete => "Delete",
+        GridMutationType.BatchDelete => "Batch Delete",
+        _ => "Update"
+    };
+}
+
+public class GridMutationAuditRecord
+{
+    public int Id { get; set; }
+    public string SessionKey { get; set; } = string.Empty;
+    public string DatabaseName { get; set; } = string.Empty;
+    public DatabaseType DatabaseType { get; set; } = DatabaseType.MSSQL;
+    public string TableName { get; set; } = string.Empty;
+    public GridMutationType OperationType { get; set; } = GridMutationType.Update;
+    public string ForwardSql { get; set; } = string.Empty;
+    public string InverseSql { get; set; } = string.Empty;
+    public int AffectedRowCount { get; set; } = 1;
+    public string SummaryText { get; set; } = string.Empty;
+    public string ExecutedAt { get; set; } = string.Empty;
+    public int IsUndone { get; set; }
+    public string? UndoneAt { get; set; }
+}
+
 internal sealed class DatabaseTypeHandler : SqlMapper.TypeHandler<DatabaseType>
 {
     public override void SetValue(System.Data.IDbDataParameter parameter, DatabaseType value)
@@ -178,11 +244,25 @@ internal sealed class DatabaseTypeHandler : SqlMapper.TypeHandler<DatabaseType>
     }
 }
 
+internal sealed class GridMutationTypeHandler : SqlMapper.TypeHandler<GridMutationType>
+{
+    public override void SetValue(System.Data.IDbDataParameter parameter, GridMutationType value)
+    {
+        parameter.Value = value.ToStorageString();
+    }
+
+    public override GridMutationType Parse(object value)
+    {
+        return GridMutationTypeExtensions.Parse(value?.ToString());
+    }
+}
+
 public class DatabaseStorageService
 {
     static DatabaseStorageService()
     {
         SqlMapper.AddTypeHandler(new DatabaseTypeHandler());
+        SqlMapper.AddTypeHandler(new GridMutationTypeHandler());
     }
 
     private static DatabaseStorageService? _instance;
@@ -489,6 +569,28 @@ public class DatabaseStorageService
 
             try
             {
+                await connection.ExecuteAsync(@"
+                    CREATE TABLE IF NOT EXISTS GridMutationAudit (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        SessionKey TEXT NOT NULL,
+                        DatabaseName TEXT NOT NULL,
+                        DatabaseType TEXT NOT NULL,
+                        TableName TEXT NOT NULL,
+                        OperationType TEXT NOT NULL,
+                        ForwardSql TEXT NOT NULL,
+                        InverseSql TEXT NOT NULL,
+                        AffectedRowCount INTEGER NOT NULL,
+                        SummaryText TEXT NOT NULL,
+                        ExecutedAt TEXT NOT NULL,
+                        IsUndone INTEGER NOT NULL DEFAULT 0,
+                        UndoneAt TEXT
+                    );
+                    CREATE INDEX IF NOT EXISTS idx_grid_audit_session ON GridMutationAudit(SessionKey, IsUndone, Id DESC);");
+            }
+            catch { }
+
+            try
+            {
                 await LoadAllSettingsAsync(connection);
             }
             catch { }
@@ -707,6 +809,22 @@ public class DatabaseStorageService
                 Description TEXT,
                 UpdatedAt TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS GridMutationAudit (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                SessionKey TEXT NOT NULL,
+                DatabaseName TEXT NOT NULL,
+                DatabaseType TEXT NOT NULL,
+                TableName TEXT NOT NULL,
+                OperationType TEXT NOT NULL,
+                ForwardSql TEXT NOT NULL,
+                InverseSql TEXT NOT NULL,
+                AffectedRowCount INTEGER NOT NULL,
+                SummaryText TEXT NOT NULL,
+                ExecutedAt TEXT NOT NULL,
+                IsUndone INTEGER NOT NULL DEFAULT 0,
+                UndoneAt TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_grid_audit_session ON GridMutationAudit(SessionKey, IsUndone, Id DESC);
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('Theme', 'Light', datetime('now'));
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('KeywordColor', 'Blue', datetime('now'));
             INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('EditorBackground', 'Default', datetime('now'));
@@ -1926,5 +2044,124 @@ public class DatabaseStorageService
         {
             Console.WriteLine($"[DatabaseStorageService] SaveTableCustomizationAsync error: {ex.Message}");
         }
+    }
+
+    public async Task<int> RecordGridMutationAsync(GridMutationAuditRecord record)
+    {
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                INSERT INTO GridMutationAudit
+                    (SessionKey, DatabaseName, DatabaseType, TableName, OperationType, ForwardSql, InverseSql, AffectedRowCount, SummaryText, ExecutedAt, IsUndone)
+                VALUES
+                    (@SessionKey, @DatabaseName, @DatabaseType, @TableName, @OperationType, @ForwardSql, @InverseSql, @AffectedRowCount, @SummaryText, datetime('now'), 0);
+                SELECT last_insert_rowid();";
+
+            return await connection.ExecuteScalarAsync<int>(sql, new
+            {
+                record.SessionKey,
+                record.DatabaseName,
+                DatabaseType = record.DatabaseType.ToDialectString(),
+                record.TableName,
+                OperationType = record.OperationType.ToStorageString(),
+                record.ForwardSql,
+                record.InverseSql,
+                record.AffectedRowCount,
+                record.SummaryText
+            });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] RecordGridMutationAsync error: {ex.Message}");
+            return 0;
+        }
+    }
+
+    public async Task<GridMutationAuditRecord?> GetLatestUndoableMutationAsync(string sessionKey)
+    {
+        if (string.IsNullOrWhiteSpace(sessionKey)) return null;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                SELECT Id, SessionKey, DatabaseName, DatabaseType, TableName, OperationType, ForwardSql, InverseSql, AffectedRowCount, SummaryText, ExecutedAt, IsUndone, UndoneAt
+                FROM GridMutationAudit
+                WHERE SessionKey = @sessionKey AND IsUndone = 0
+                ORDER BY Id DESC
+                LIMIT 1;";
+
+            return await connection.QueryFirstOrDefaultAsync<GridMutationAuditRecord>(sql, new { sessionKey });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] GetLatestUndoableMutationAsync error: {ex.Message}");
+            return null;
+        }
+    }
+
+    public async Task<List<GridMutationAuditRecord>> GetRecentUndoableMutationsAsync(string sessionKey, int limit = 15)
+    {
+        if (string.IsNullOrWhiteSpace(sessionKey)) return new List<GridMutationAuditRecord>();
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                SELECT Id, SessionKey, DatabaseName, DatabaseType, TableName, OperationType, ForwardSql, InverseSql, AffectedRowCount, SummaryText, ExecutedAt, IsUndone, UndoneAt
+                FROM GridMutationAudit
+                WHERE SessionKey = @sessionKey AND IsUndone = 0
+                ORDER BY Id DESC
+                LIMIT @limit;";
+
+            var rows = await connection.QueryAsync<GridMutationAuditRecord>(sql, new { sessionKey, limit });
+            return rows.ToList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] GetRecentUndoableMutationsAsync error: {ex.Message}");
+            return new List<GridMutationAuditRecord>();
+        }
+    }
+
+    public async Task MarkMutationUndoneAsync(int auditId)
+    {
+        if (auditId <= 0) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+
+            const string sql = @"
+                UPDATE GridMutationAudit
+                SET IsUndone = 1, UndoneAt = datetime('now')
+                WHERE Id = @auditId;";
+
+            await connection.ExecuteAsync(sql, new { auditId });
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] MarkMutationUndoneAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task<bool> GetSuppressDryRunSuggestionAsync()
+    {
+        string val = await GetSettingAsync("SuppressDryRunSuggestion", "false");
+        return string.Equals(val, "true", StringComparison.OrdinalIgnoreCase) || val == "1";
+    }
+
+    public async Task SaveSuppressDryRunSuggestionAsync(bool suppress)
+    {
+        await SaveSettingAsync("SuppressDryRunSuggestion", suppress ? "true" : "false");
     }
 }

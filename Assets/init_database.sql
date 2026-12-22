@@ -112,6 +112,7 @@ INSERT OR IGNORE INTO AppSettings (Key, Value, UpdatedAt) VALUES ('TableShowAlte
 
 INSERT OR IGNORE INTO UserShortcuts (Id, Name, Category, KeyGesture, DefaultGesture, Description, UpdatedAt) VALUES
 ('RunQuery', 'Execute Active Query', 'Query & Execution', 'F5', 'F5', 'Executes the active query or selected text', datetime('now')),
+('DryRunQuery', 'Dry Run / Preview Impact', 'Query & Execution', 'Shift+F5', 'Shift+F5', 'Previews mutation blast radius and Before/After diff before committing', datetime('now')),
 ('SaveQuery', 'Save Query', 'File & Editor', 'Ctrl+S', 'Ctrl+S', 'Saves the active query to storage', datetime('now')),
 ('NewTab', 'New Query Tab', 'File & Editor', 'Ctrl+N', 'Ctrl+N', 'Opens a new empty query editor tab', datetime('now')),
 ('CloseTab', 'Close Query Tab', 'File & Editor', 'Ctrl+W', 'Ctrl+W', 'Closes the current query tab', datetime('now')),
@@ -127,6 +128,23 @@ INSERT OR IGNORE INTO UserShortcuts (Id, Name, Category, KeyGesture, DefaultGest
 
 CREATE INDEX IF NOT EXISTS idx_dialect_keywords ON DialectKeywords(Dialect, Keyword);
 CREATE INDEX IF NOT EXISTS idx_dialect_snippets ON DialectSnippets(Dialect, Keyword);
+
+CREATE TABLE IF NOT EXISTS GridMutationAudit (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    SessionKey TEXT NOT NULL,
+    DatabaseName TEXT NOT NULL,
+    DatabaseType TEXT NOT NULL,
+    TableName TEXT NOT NULL,
+    OperationType TEXT NOT NULL,
+    ForwardSql TEXT NOT NULL,
+    InverseSql TEXT NOT NULL,
+    AffectedRowCount INTEGER NOT NULL,
+    SummaryText TEXT NOT NULL,
+    ExecutedAt TEXT NOT NULL,
+    IsUndone INTEGER NOT NULL DEFAULT 0,
+    UndoneAt TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_grid_audit_session ON GridMutationAudit(SessionKey, IsUndone, Id DESC);
 
 -- [STEP 2/4] MSSQL & ANSI Standard Keywords
 INSERT OR IGNORE INTO DialectKeywords (Dialect, Keyword, Category) VALUES

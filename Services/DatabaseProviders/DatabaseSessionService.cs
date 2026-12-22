@@ -28,6 +28,8 @@ public record ForeignKeyRelation
     public string TargetTable { get; init; } = string.Empty;
     public string TargetColumn { get; init; } = "Id";
     public string ConstraintName { get; init; } = string.Empty;
+    public ForeignKeyReferentialAction DeleteRule { get; init; } = ForeignKeyReferentialAction.NoAction;
+    public ForeignKeyReferentialAction UpdateRule { get; init; } = ForeignKeyReferentialAction.NoAction;
 }
 
 public class OpenDatabaseSession
@@ -38,6 +40,9 @@ public class OpenDatabaseSession
     public IDatabaseProvider Provider { get; init; } = null!;
     public string? ServerVersion { get; init; }
     public DateTime ConnectedAt { get; init; } = DateTime.Now;
+    public IDbTransaction? ActiveDryRunTransaction { get; set; }
+    public string? ActiveDryRunSql { get; set; }
+    public bool HasActiveDryRunTransaction => ActiveDryRunTransaction != null;
 
     public string DisplayName => Config.DisplayName;
     public DatabaseType DatabaseType => Config.DatabaseType;
@@ -158,6 +163,31 @@ public class DatabaseSessionService
     }
 
     public event Action? ConnectionChanged;
+    public event Action? DryRunStateChanged;
+
+    private void NotifyDryRunStateChanged()
+    {
+        void InvokeHandlers()
+        {
+            try
+            {
+                DryRunStateChanged?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DatabaseSessionService] DryRunStateChanged error: {ex.Message}");
+            }
+        }
+
+        if (Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+        {
+            InvokeHandlers();
+        }
+        else
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(InvokeHandlers);
+        }
+    }
 
     private void NotifyConnectionChanged()
     {
@@ -308,6 +338,18 @@ public class DatabaseSessionService
 
     private static void DisposeSessionSafely(OpenDatabaseSession session)
     {
+        if (session.ActiveDryRunTransaction != null)
+        {
+            try
+            {
+                session.ActiveDryRunTransaction.Rollback();
+                session.ActiveDryRunTransaction.Dispose();
+            }
+            catch { }
+            session.ActiveDryRunTransaction = null;
+            session.ActiveDryRunSql = null;
+        }
+
         try
         {
             if (session.Connection.State != ConnectionState.Closed)
@@ -367,7 +409,12 @@ public class DatabaseSessionService
 
             if (sessionToClose != null)
             {
+                bool hadDryRun = sessionToClose.ActiveDryRunTransaction != null;
                 DisposeSessionSafely(sessionToClose);
+                if (hadDryRun)
+                {
+                    NotifyDryRunStateChanged();
+                }
             }
         }
         finally
@@ -406,6 +453,7 @@ public class DatabaseSessionService
             {
                 DisposeSessionSafely(s);
             }
+            NotifyDryRunStateChanged();
         }
         finally
         {
@@ -489,6 +537,10 @@ public class DatabaseSessionService
 
             using var cmd = session.Connection.CreateCommand();
             cmd.CommandText = sql;
+            if (session.ActiveDryRunTransaction != null)
+            {
+                cmd.Transaction = session.ActiveDryRunTransaction;
+            }
 
             var list = new List<TableMetadata>();
             if (cmd is DbCommand dbCmd)
@@ -648,6 +700,10 @@ public class DatabaseSessionService
 
             using var cmd = session.Connection.CreateCommand();
             cmd.CommandText = sql;
+            if (session.ActiveDryRunTransaction != null)
+            {
+                cmd.Transaction = session.ActiveDryRunTransaction;
+            }
             var list = new List<TableMetadata>();
             if (cmd is DbCommand dbCmd)
             {
@@ -739,6 +795,10 @@ public class DatabaseSessionService
 
             using var cmd = session.Connection.CreateCommand();
             cmd.CommandText = sql;
+            if (session.ActiveDryRunTransaction != null)
+            {
+                cmd.Transaction = session.ActiveDryRunTransaction;
+            }
             cmd.CommandTimeout = 5;
             var dbs = new List<string>();
             if (cmd is DbCommand dbCmd)
@@ -828,6 +888,10 @@ public class DatabaseSessionService
 
             using var cmd = session.Connection.CreateCommand();
             cmd.CommandText = sql;
+            if (session.ActiveDryRunTransaction != null)
+            {
+                cmd.Transaction = session.ActiveDryRunTransaction;
+            }
             var pks = new List<string>();
 
             if (cmd is DbCommand dbCmd)
@@ -916,6 +980,10 @@ public class DatabaseSessionService
                 cmd.CommandText = hasSchema && !schema!.Equals("main", StringComparison.OrdinalIgnoreCase)
                     ? $"PRAGMA \"{schema.Replace("\"", "\"\"")}\".table_info('{EscapeSqlLiteral(cleanTable)}');"
                     : $"PRAGMA table_info('{EscapeSqlLiteral(cleanTable)}');";
+                if (session.ActiveDryRunTransaction != null)
+                {
+                    cmd.Transaction = session.ActiveDryRunTransaction;
+                }
                 if (cmd is DbCommand dbCmd)
                 {
                     await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -953,6 +1021,10 @@ public class DatabaseSessionService
 
                 using var cmd = session.Connection.CreateCommand();
                 cmd.CommandText = sql;
+                if (session.ActiveDryRunTransaction != null)
+                {
+                    cmd.Transaction = session.ActiveDryRunTransaction;
+                }
                 if (cmd is DbCommand dbCmd)
                 {
                     await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -998,12 +1070,16 @@ public class DatabaseSessionService
 
             if (session.Config.DatabaseType == DatabaseType.SQLite)
             {
-                var rawEntries = new List<(string ColumnName, string TargetTable, string? TargetColumn)>();
+                var rawEntries = new List<(string ColumnName, string TargetTable, string? TargetColumn, ForeignKeyReferentialAction UpdateRule, ForeignKeyReferentialAction DeleteRule)>();
                 using (var cmd = session.Connection.CreateCommand())
                 {
                     cmd.CommandText = hasSchema && !schema!.Equals("main", StringComparison.OrdinalIgnoreCase)
                         ? $"PRAGMA \"{schema.Replace("\"", "\"\"")}\".foreign_key_list('{EscapeSqlLiteral(cleanTable)}');"
                         : $"PRAGMA foreign_key_list('{EscapeSqlLiteral(cleanTable)}');";
+                    if (session.ActiveDryRunTransaction != null)
+                    {
+                        cmd.Transaction = session.ActiveDryRunTransaction;
+                    }
                     if (cmd is DbCommand dbCmd)
                     {
                         await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1012,7 +1088,13 @@ public class DatabaseSessionService
                             string targetTable = reader.GetString(2);
                             string fromCol = reader.GetString(3);
                             string? toCol = reader.IsDBNull(4) ? null : reader.GetString(4);
-                            rawEntries.Add((fromCol, targetTable, toCol));
+                            var onUpdate = reader.FieldCount > 5 && !reader.IsDBNull(5)
+                                ? ForeignKeyReferentialActionExtensions.Parse(reader.GetString(5))
+                                : ForeignKeyReferentialAction.NoAction;
+                            var onDelete = reader.FieldCount > 6 && !reader.IsDBNull(6)
+                                ? ForeignKeyReferentialActionExtensions.Parse(reader.GetString(6))
+                                : ForeignKeyReferentialAction.NoAction;
+                            rawEntries.Add((fromCol, targetTable, toCol, onUpdate, onDelete));
                         }
                     }
                 }
@@ -1025,6 +1107,10 @@ public class DatabaseSessionService
                         // SQLite omits 'to' column when FK uses shorthand REFERENCES TargetTable; resolve its actual PK column from metadata
                         using var pkCmd = session.Connection.CreateCommand();
                         pkCmd.CommandText = $"PRAGMA table_info('{EscapeSqlLiteral(entry.TargetTable)}');";
+                        if (session.ActiveDryRunTransaction != null)
+                        {
+                            pkCmd.Transaction = session.ActiveDryRunTransaction;
+                        }
                         if (pkCmd is DbCommand dbPkCmd)
                         {
                             await using var pkReader = await dbPkCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1045,7 +1131,9 @@ public class DatabaseSessionService
                         {
                             ColumnName = entry.ColumnName,
                             TargetTable = entry.TargetTable,
-                            TargetColumn = resolvedTargetCol
+                            TargetColumn = resolvedTargetCol,
+                            DeleteRule = entry.DeleteRule,
+                            UpdateRule = entry.UpdateRule
                         });
                     }
                 }
@@ -1053,12 +1141,18 @@ public class DatabaseSessionService
             else if (session.Config.DatabaseType == DatabaseType.MSSQL)
             {
                 using var cmd = session.Connection.CreateCommand();
+                if (session.ActiveDryRunTransaction != null)
+                {
+                    cmd.Transaction = session.ActiveDryRunTransaction;
+                }
                 cmd.CommandText = $@"
                     SELECT 
                         col.name AS ColumnName,
                         CASE WHEN ref_sch.name = 'dbo' THEN ref_tab.name ELSE ref_sch.name + '.' + ref_tab.name END AS TargetTable,
                         ref_col.name AS TargetColumn,
-                        fk.name AS ConstraintName
+                        fk.name AS ConstraintName,
+                        REPLACE(fk.delete_referential_action_desc, '_', ' ') AS DeleteRule,
+                        REPLACE(fk.update_referential_action_desc, '_', ' ') AS UpdateRule
                     FROM sys.foreign_keys fk
                     INNER JOIN sys.foreign_key_columns fkc ON fk.object_id = fkc.constraint_object_id
                     INNER JOIN sys.tables tab ON tab.object_id = fk.parent_object_id
@@ -1079,7 +1173,9 @@ public class DatabaseSessionService
                             ColumnName = reader.GetString(0),
                             TargetTable = reader.GetString(1),
                             TargetColumn = reader.GetString(2),
-                            ConstraintName = reader.IsDBNull(3) ? "" : reader.GetString(3)
+                            ConstraintName = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                            DeleteRule = ForeignKeyReferentialActionExtensions.Parse(reader.IsDBNull(4) ? null : reader.GetString(4)),
+                            UpdateRule = ForeignKeyReferentialActionExtensions.Parse(reader.IsDBNull(5) ? null : reader.GetString(5))
                         });
                     }
                 }
@@ -1087,12 +1183,18 @@ public class DatabaseSessionService
             else if (session.Config.DatabaseType == DatabaseType.PostgreSQL)
             {
                 using var cmd = session.Connection.CreateCommand();
+                if (session.ActiveDryRunTransaction != null)
+                {
+                    cmd.Transaction = session.ActiveDryRunTransaction;
+                }
                 cmd.CommandText = $@"
                     SELECT
                         kcu.column_name AS ColumnName,
                         CASE WHEN ccu.table_schema = 'public' THEN ccu.table_name ELSE ccu.table_schema || '.' || ccu.table_name END AS TargetTable,
                         ccu.column_name AS TargetColumn,
-                        tc.constraint_name AS ConstraintName
+                        tc.constraint_name AS ConstraintName,
+                        COALESCE(rc.delete_rule, 'NO ACTION') AS DeleteRule,
+                        COALESCE(rc.update_rule, 'NO ACTION') AS UpdateRule
                     FROM information_schema.table_constraints AS tc
                     JOIN information_schema.key_column_usage AS kcu
                       ON tc.constraint_name = kcu.constraint_name
@@ -1100,6 +1202,9 @@ public class DatabaseSessionService
                     JOIN information_schema.constraint_column_usage AS ccu
                       ON ccu.constraint_name = tc.constraint_name
                       AND ccu.constraint_schema = tc.constraint_schema
+                    LEFT JOIN information_schema.referential_constraints AS rc
+                      ON rc.constraint_name = tc.constraint_name
+                      AND rc.constraint_schema = tc.constraint_schema
                     WHERE tc.constraint_type = 'FOREIGN KEY'
                       AND LOWER(tc.table_name) = '{EscapeSqlLiteral(cleanTable.ToLowerInvariant())}'
                       {(hasSchema ? $"AND LOWER(tc.table_schema) = '{EscapeSqlLiteral(schema!.ToLowerInvariant())}'" : "AND tc.table_schema NOT IN ('pg_catalog', 'information_schema')")};";
@@ -1113,7 +1218,9 @@ public class DatabaseSessionService
                             ColumnName = reader.GetString(0),
                             TargetTable = reader.GetString(1),
                             TargetColumn = reader.GetString(2),
-                            ConstraintName = reader.IsDBNull(3) ? "" : reader.GetString(3)
+                            ConstraintName = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                            DeleteRule = ForeignKeyReferentialActionExtensions.Parse(reader.IsDBNull(4) ? null : reader.GetString(4)),
+                            UpdateRule = ForeignKeyReferentialActionExtensions.Parse(reader.IsDBNull(5) ? null : reader.GetString(5))
                         });
                     }
                 }
@@ -1121,16 +1228,26 @@ public class DatabaseSessionService
             else if (session.Config.DatabaseType == DatabaseType.MySQL)
             {
                 using var cmd = session.Connection.CreateCommand();
+                if (session.ActiveDryRunTransaction != null)
+                {
+                    cmd.Transaction = session.ActiveDryRunTransaction;
+                }
                 cmd.CommandText = $@"
                     SELECT 
-                        COLUMN_NAME AS ColumnName,
-                        REFERENCED_TABLE_NAME AS TargetTable,
-                        REFERENCED_COLUMN_NAME AS TargetColumn,
-                        CONSTRAINT_NAME AS ConstraintName
-                    FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-                    WHERE TABLE_SCHEMA = {(hasSchema ? $"'{EscapeSqlLiteral(schema!)}'" : "DATABASE()")}
-                      AND REFERENCED_TABLE_NAME IS NOT NULL
-                      AND TABLE_NAME = '{EscapeSqlLiteral(cleanTable)}';";
+                        kcu.COLUMN_NAME AS ColumnName,
+                        kcu.REFERENCED_TABLE_NAME AS TargetTable,
+                        kcu.REFERENCED_COLUMN_NAME AS TargetColumn,
+                        kcu.CONSTRAINT_NAME AS ConstraintName,
+                        COALESCE(rc.DELETE_RULE, 'NO ACTION') AS DeleteRule,
+                        COALESCE(rc.UPDATE_RULE, 'NO ACTION') AS UpdateRule
+                    FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE kcu
+                    LEFT JOIN INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS rc
+                      ON rc.CONSTRAINT_NAME = kcu.CONSTRAINT_NAME
+                      AND rc.CONSTRAINT_SCHEMA = kcu.TABLE_SCHEMA
+                      AND rc.TABLE_NAME = kcu.TABLE_NAME
+                    WHERE kcu.TABLE_SCHEMA = {(hasSchema ? $"'{EscapeSqlLiteral(schema!)}'" : "DATABASE()")}
+                      AND kcu.REFERENCED_TABLE_NAME IS NOT NULL
+                      AND kcu.TABLE_NAME = '{EscapeSqlLiteral(cleanTable)}';";
                 if (cmd is DbCommand dbCmd)
                 {
                     await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -1141,7 +1258,9 @@ public class DatabaseSessionService
                             ColumnName = reader.GetString(0),
                             TargetTable = reader.GetString(1),
                             TargetColumn = reader.GetString(2),
-                            ConstraintName = reader.IsDBNull(3) ? "" : reader.GetString(3)
+                            ConstraintName = reader.IsDBNull(3) ? "" : reader.GetString(3),
+                            DeleteRule = ForeignKeyReferentialActionExtensions.Parse(reader.IsDBNull(4) ? null : reader.GetString(4)),
+                            UpdateRule = ForeignKeyReferentialActionExtensions.Parse(reader.IsDBNull(5) ? null : reader.GetString(5))
                         });
                     }
                 }
@@ -1153,6 +1272,243 @@ public class DatabaseSessionService
         {
             Console.WriteLine($"[DatabaseSessionService] GetForeignKeyRelationsAsync error: {ex.Message}");
             return new List<ForeignKeyRelation>();
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+    }
+
+    public bool HasPendingDryRunTransaction(string? sessionKey = null)
+    {
+        var session = ResolveSession(sessionKey);
+        return session?.HasActiveDryRunTransaction == true;
+    }
+
+    public async Task<(bool Success, string Message)> BeginDryRunTransactionAsync(string sql, string? sessionKey = null, CancellationToken cancellationToken = default)
+    {
+        await _connectionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var session = ResolveSession(sessionKey);
+            if (session == null || session.Connection.State != ConnectionState.Open)
+            {
+                return (false, "No active database connection.");
+            }
+
+            if (session.ActiveDryRunTransaction != null)
+            {
+                return (false, "A Dry Run transaction is already pending. Commit or Rollback before starting a new one.");
+            }
+
+            var tx = session.Connection.BeginTransaction();
+            session.ActiveDryRunTransaction = tx;
+            session.ActiveDryRunSql = sql;
+            NotifyDryRunStateChanged();
+            return (true, "Dry Run transaction started.");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Failed to start transaction: {ex.Message}");
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+    }
+
+    public async Task<QueryExecutionResult> ExecuteInDryRunTransactionAsync(string sql, string? sessionKey = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sql))
+        {
+            return new QueryExecutionResult { Success = false, Message = "Query text is empty." };
+        }
+
+        await _connectionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var session = ResolveSession(sessionKey);
+            if (session == null || session.Connection.State != ConnectionState.Open)
+            {
+                return new QueryExecutionResult { Success = false, Message = "No active database connection." };
+            }
+
+            if (session.ActiveDryRunTransaction == null)
+            {
+                return new QueryExecutionResult { Success = false, Message = "No active Dry Run transaction." };
+            }
+
+            return await ExecuteCommandInternalAsync(session, sql, session.ActiveDryRunTransaction, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+            return new QueryExecutionResult { Success = false, Message = $"Dry Run query failed: {ex.Message}", Exception = ex };
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+    }
+
+    public async Task<(bool Success, string Message)> CommitDryRunTransactionAsync(string? sessionKey = null)
+    {
+        await _connectionLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var session = ResolveSession(sessionKey);
+            if (session?.ActiveDryRunTransaction == null)
+            {
+                return (false, "No pending Dry Run transaction to commit.");
+            }
+
+            session.ActiveDryRunTransaction.Commit();
+            session.ActiveDryRunTransaction.Dispose();
+            session.ActiveDryRunTransaction = null;
+            session.ActiveDryRunSql = null;
+            NotifyDryRunStateChanged();
+            return (true, "Dry Run transaction committed permanently.");
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                var session = ResolveSession(sessionKey);
+                session?.ActiveDryRunTransaction?.Rollback();
+                session?.ActiveDryRunTransaction?.Dispose();
+                if (session != null)
+                {
+                    session.ActiveDryRunTransaction = null;
+                    session.ActiveDryRunSql = null;
+                }
+            }
+            catch { }
+            NotifyDryRunStateChanged();
+            return (false, $"Commit failed (rolled back): {ex.Message}");
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+    }
+
+    public async Task<(bool Success, string Message)> RollbackDryRunTransactionAsync(string? sessionKey = null)
+    {
+        await _connectionLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var session = ResolveSession(sessionKey);
+            if (session?.ActiveDryRunTransaction == null)
+            {
+                return (true, "Dry Run preview dismissed.");
+            }
+
+            session.ActiveDryRunTransaction.Rollback();
+            session.ActiveDryRunTransaction.Dispose();
+            session.ActiveDryRunTransaction = null;
+            session.ActiveDryRunSql = null;
+            NotifyDryRunStateChanged();
+            return (true, "Dry Run rolled back — 0 changes persisted.");
+        }
+        catch (Exception ex)
+        {
+            var session = ResolveSession(sessionKey);
+            if (session != null)
+            {
+                try { session.ActiveDryRunTransaction?.Dispose(); } catch { }
+                session.ActiveDryRunTransaction = null;
+                session.ActiveDryRunSql = null;
+            }
+            NotifyDryRunStateChanged();
+            return (false, $"Rollback warning: {ex.Message}");
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+    }
+
+    public async Task<bool> IsSqliteForeignKeysEnabledAsync(string? sessionKey = null, CancellationToken cancellationToken = default)
+    {
+        await _connectionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var session = ResolveSession(sessionKey);
+            if (session == null || session.Connection.State != ConnectionState.Open || session.Config.DatabaseType != DatabaseType.SQLite)
+            {
+                return true;
+            }
+            using var cmd = session.Connection.CreateCommand();
+            cmd.CommandText = "PRAGMA foreign_keys;";
+            if (session.ActiveDryRunTransaction != null)
+            {
+                cmd.Transaction = session.ActiveDryRunTransaction;
+            }
+            var res = cmd is DbCommand dbCmd
+                ? await dbCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)
+                : cmd.ExecuteScalar();
+            return res != null && int.TryParse(res.ToString(), out int val) && val == 1;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+    }
+
+    public async Task<bool> IsColumnIdentityAsync(string tableName, string columnName, string? sessionKey = null, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(tableName) || string.IsNullOrWhiteSpace(columnName)) return false;
+
+        await _connectionLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var session = ResolveSession(sessionKey);
+            if (session == null || session.Connection.State != ConnectionState.Open) return false;
+
+            var (schema, cleanTable) = ParseTableName(tableName);
+            string fullTable = string.IsNullOrWhiteSpace(schema) ? cleanTable : $"{schema}.{cleanTable}";
+
+            string? sql = session.Config.DatabaseType switch
+            {
+                DatabaseType.MSSQL =>
+                    $"SELECT COLUMNPROPERTY(OBJECT_ID('{EscapeSqlLiteral(fullTable)}'), '{EscapeSqlLiteral(columnName)}', 'IsIdentity');",
+                DatabaseType.PostgreSQL =>
+                    $@"SELECT CASE WHEN is_identity = 'YES' AND identity_generation = 'ALWAYS' THEN 1 ELSE 0 END
+                       FROM information_schema.columns
+                       WHERE LOWER(table_name) = '{EscapeSqlLiteral(cleanTable.ToLowerInvariant())}'
+                         AND LOWER(column_name) = '{EscapeSqlLiteral(columnName.ToLowerInvariant())}'
+                         {(!string.IsNullOrWhiteSpace(schema) ? $"AND LOWER(table_schema) = '{EscapeSqlLiteral(schema.ToLowerInvariant())}'" : "AND table_schema NOT IN ('pg_catalog', 'information_schema')")}
+                       LIMIT 1;",
+                _ => null
+            };
+
+            if (sql == null) return false;
+
+            using var cmd = session.Connection.CreateCommand();
+            cmd.CommandText = sql;
+            if (session.ActiveDryRunTransaction != null)
+            {
+                cmd.Transaction = session.ActiveDryRunTransaction;
+            }
+            var result = cmd is DbCommand dbCmd
+                ? await dbCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false)
+                : cmd.ExecuteScalar();
+            return result != null && result != DBNull.Value && int.TryParse(result.ToString(), out int v) && v == 1;
+        }
+        catch
+        {
+            return false;
         }
         finally
         {
@@ -1184,95 +1540,16 @@ public class DatabaseSessionService
                 };
             }
 
-            var sw = Stopwatch.StartNew();
-            using var cmd = session.Connection.CreateCommand();
-            cmd.CommandText = sql;
-            cmd.CommandTimeout = 60;
-
-            using var cancelReg = cancellationToken.Register(() =>
+            if (session.HasActiveDryRunTransaction)
             {
-                try { cmd.Cancel(); } catch { }
-            });
-
-            if (cmd is DbCommand dbCmd)
-            {
-                await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                var columns = new List<string>();
-                for (int i = 0; i < reader.FieldCount; i++)
-                {
-                    columns.Add(reader.GetName(i));
-                }
-
-                var rows = new List<QueryResultRow>();
-                int rowIndex = 1;
-
-                while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    var row = new QueryResultRow { RowIndex = rowIndex++ };
-                    for (int i = 0; i < reader.FieldCount; i++)
-                    {
-                        string colName = reader.GetName(i);
-                        object val = reader.GetValue(i);
-                        string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
-                        row.SetRawValue(colName, strVal);
-                    }
-                    rows.Add(row);
-                }
-
-                sw.Stop();
-                string execMsg = reader.FieldCount == 0
-                    ? (reader.RecordsAffected >= 0 ? $"Command executed successfully ({reader.RecordsAffected} row(s) affected)." : "Command executed successfully.")
-                    : $"Query executed successfully ({rows.Count} rows).";
-
                 return new QueryExecutionResult
                 {
-                    Success = true,
-                    Message = execMsg,
-                    ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
-                    RowCount = reader.FieldCount == 0 ? Math.Max(0, reader.RecordsAffected) : rows.Count,
-                    ColumnNames = columns,
-                    Rows = rows
+                    Success = false,
+                    Message = "A Dry Run transaction is currently open on this connection. Commit or Rollback in the Footer Impact tab before executing other queries."
                 };
             }
-            else
-            {
-                using var reader = cmd.ExecuteReader();
-                var columns = new List<string>();
-                for (int i = 0; i < reader.FieldCount; i++)
-                {
-                    columns.Add(reader.GetName(i));
-                }
 
-                var rows = new List<QueryResultRow>();
-                int rowIndex = 1;
-                while (reader.Read())
-                {
-                    var row = new QueryResultRow { RowIndex = rowIndex++ };
-                    for (int i = 0; i < reader.FieldCount; i++)
-                    {
-                        string colName = reader.GetName(i);
-                        object val = reader.GetValue(i);
-                        string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
-                        row.SetRawValue(colName, strVal);
-                    }
-                    rows.Add(row);
-                }
-
-                sw.Stop();
-                string execMsg = reader.FieldCount == 0
-                    ? (reader.RecordsAffected >= 0 ? $"Command executed successfully ({reader.RecordsAffected} row(s) affected)." : "Command executed successfully.")
-                    : $"Query executed successfully ({rows.Count} rows).";
-
-                return new QueryExecutionResult
-                {
-                    Success = true,
-                    Message = execMsg,
-                    ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
-                    RowCount = reader.FieldCount == 0 ? Math.Max(0, reader.RecordsAffected) : rows.Count,
-                    ColumnNames = columns,
-                    Rows = rows
-                };
-            }
+            return await ExecuteCommandInternalAsync(session, sql, null, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -1294,6 +1571,107 @@ public class DatabaseSessionService
         finally
         {
             _connectionLock.Release();
+        }
+    }
+
+    private static async Task<QueryExecutionResult> ExecuteCommandInternalAsync(
+        OpenDatabaseSession session,
+        string sql,
+        IDbTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        var sw = Stopwatch.StartNew();
+        using var cmd = session.Connection.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.CommandTimeout = 60;
+        if (transaction != null)
+        {
+            cmd.Transaction = transaction;
+        }
+
+        using var cancelReg = cancellationToken.Register(() =>
+        {
+            try { cmd.Cancel(); } catch { }
+        });
+
+        if (cmd is DbCommand dbCmd)
+        {
+            await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            var columns = new List<string>();
+            for (int i = 0; i < reader.FieldCount; i++)
+            {
+                columns.Add(reader.GetName(i));
+            }
+
+            var rows = new List<QueryResultRow>();
+            int rowIndex = 1;
+
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var row = new QueryResultRow { RowIndex = rowIndex++ };
+                for (int i = 0; i < reader.FieldCount; i++)
+                {
+                    string colName = reader.GetName(i);
+                    object val = reader.GetValue(i);
+                    string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
+                    row.SetRawValue(colName, strVal);
+                }
+                rows.Add(row);
+            }
+
+            sw.Stop();
+            string execMsg = reader.FieldCount == 0
+                ? (reader.RecordsAffected >= 0 ? $"Command executed successfully ({reader.RecordsAffected} row(s) affected)." : "Command executed successfully.")
+                : $"Query executed successfully ({rows.Count} rows).";
+
+            return new QueryExecutionResult
+            {
+                Success = true,
+                Message = execMsg,
+                ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
+                RowCount = reader.FieldCount == 0 ? Math.Max(0, reader.RecordsAffected) : rows.Count,
+                ColumnNames = columns,
+                Rows = rows
+            };
+        }
+        else
+        {
+            using var reader = cmd.ExecuteReader();
+            var columns = new List<string>();
+            for (int i = 0; i < reader.FieldCount; i++)
+            {
+                columns.Add(reader.GetName(i));
+            }
+
+            var rows = new List<QueryResultRow>();
+            int rowIndex = 1;
+            while (reader.Read())
+            {
+                var row = new QueryResultRow { RowIndex = rowIndex++ };
+                for (int i = 0; i < reader.FieldCount; i++)
+                {
+                    string colName = reader.GetName(i);
+                    object val = reader.GetValue(i);
+                    string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
+                    row.SetRawValue(colName, strVal);
+                }
+                rows.Add(row);
+            }
+
+            sw.Stop();
+            string execMsg = reader.FieldCount == 0
+                ? (reader.RecordsAffected >= 0 ? $"Command executed successfully ({reader.RecordsAffected} row(s) affected)." : "Command executed successfully.")
+                : $"Query executed successfully ({rows.Count} rows).";
+
+            return new QueryExecutionResult
+            {
+                Success = true,
+                Message = execMsg,
+                ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
+                RowCount = reader.FieldCount == 0 ? Math.Max(0, reader.RecordsAffected) : rows.Count,
+                ColumnNames = columns,
+                Rows = rows
+            };
         }
     }
 }
