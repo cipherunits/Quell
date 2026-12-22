@@ -1,0 +1,342 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:b="using:Quell.Behaviors"
+             mc:Ignorable="d" d:DesignWidth="950" d:DesignHeight="240"
+             x:Class="Quell.Components.ImpactPreviewComponent"
+             x:DataType="vm:ImpactPreviewViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Button.impact-table-chip">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceMutedBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.impact-table-chip:pointerover">
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource AppTabHoverBackgroundBrush}"/>
+        </Style>
+        <Style Selector="Button.impact-table-chip.active">
+            <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+        <Style Selector="Button.impact-table-chip.blocked">
+            <Setter Property="Background" Value="{DynamicResource AppDangerMutedBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBorderBrush}"/>
+        </Style>
+
+        <Style Selector="DataGridCell.diff-gutter">
+            <Setter Property="Background" Value="{DynamicResource AppTableGutterBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTableGutterForegroundBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppTableGutterBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style Selector="DataGridCell.diff-normal">
+            <Setter Property="Background" Value="{DynamicResource AppTableWhiteColBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTableCellForegroundBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppTableCellBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style Selector="DataGridCell.diff-changed">
+            <Setter Property="Background" Value="{DynamicResource AppWarningBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppWarningForegroundBrush}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppWarningBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style Selector="DataGridCell.diff-deleted">
+            <Setter Property="Background" Value="{DynamicResource AppDangerMutedBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppDangerForegroundBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppDangerBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style Selector="DataGridCell.diff-added">
+            <Setter Property="Background" Value="{DynamicResource AppSuccessBackgroundBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppSuccessForegroundBrush}"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="8,2"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppSuccessBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource AppWorkspaceBrush}">
+        <Grid RowDefinitions="Auto, Auto, Auto, *">
+
+            <!-- 1. Action & Summary Header Bar -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="8,5">
+                <Grid ColumnDefinitions="*, Auto">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <!-- Status Pill -->
+                            <Border Background="{DynamicResource AppWarningBackgroundBrush}"
+                                    BorderBrush="{DynamicResource AppWarningBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    IsVisible="{Binding IsPendingTransaction}">
+                                <TextBlock Text="{Binding StatusBadgeText}"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AppWarningForegroundBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{DynamicResource AppChipActiveBackgroundBrush}"
+                                    BorderBrush="{DynamicResource AppAccentBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    IsVisible="{Binding IsNoLockEstimate}">
+                                <TextBlock Text="{Binding StatusBadgeText}"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AppChipActiveForegroundBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{DynamicResource AppSuccessBackgroundBrush}"
+                                    BorderBrush="{DynamicResource AppSuccessBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    IsVisible="{Binding IsCommitted}">
+                                <TextBlock Text="COMMITTED"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AppSuccessForegroundBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Background="{DynamicResource AppDangerMutedBrush}"
+                                    BorderBrush="{DynamicResource AppDangerBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="4"
+                                    Padding="6,1"
+                                    IsVisible="{Binding IsRolledBack}">
+                                <TextBlock Text="ROLLED BACK"
+                                           FontSize="9.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource AppDangerForegroundBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+
+                            <TextBlock Text="{Binding Headline}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasReport}">
+                            <TextBlock Text="{Binding TargetDatabaseName}"
+                                       FontSize="10.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppAccentBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding ExecutionTime}"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource AppTextMutedBrush}"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding DetailsMessage}"
+                                       FontSize="10.5"
+                                       Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Right Actions: Changed-Only Filter + Commit + Rollback -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <CheckBox IsChecked="{Binding ShowChangedColumnsOnly}"
+                                  Content="Changed cols only"
+                                  FontSize="11"
+                                  Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,4,0"/>
+
+                        <Button Classes="quell-btn-primary"
+                                Height="24"
+                                Padding="10,2"
+                                Command="{Binding CommitCommand}"
+                                IsVisible="{Binding CanCommit}"
+                                ToolTip.Tip="Commit pending transaction changes permanently to the database">
+                            <i:Interaction.Behaviors>
+                                <b:GpuButtonPressBehavior PressScale="0.94"/>
+                            </i:Interaction.Behaviors>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <ui:FASymbolIcon Symbol="Checkmark" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding CommitButtonText}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <Button Classes="quell-btn-danger"
+                                Height="24"
+                                Padding="10,2"
+                                Command="{Binding RollbackCommand}"
+                                IsVisible="{Binding CanRollback}"
+                                ToolTip.Tip="Roll back transaction and discard all previewed changes">
+                            <i:Interaction.Behaviors>
+                                <b:GpuButtonPressBehavior PressScale="0.94"/>
+                            </i:Interaction.Behaviors>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <ui:FASymbolIcon Symbol="Dismiss" FontSize="10" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding RollbackButtonText}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 2. Warnings Strip -->
+            <Border Grid.Row="1"
+                    IsVisible="{Binding HasWarnings}"
+                    Background="{DynamicResource AppWarningBackgroundBrush}"
+                    BorderBrush="{DynamicResource AppWarningBorderBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="8,4">
+                <ItemsControl ItemsSource="{Binding Warnings}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ic:SymbolIcon Symbol="Warning" FontSize="12" Foreground="{DynamicResource AppWarningForegroundBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding}" FontSize="11" Foreground="{DynamicResource AppWarningForegroundBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+
+            <!-- 3. Blast-Radius Impacted Tables Selector Strip -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding ImpactedTables.Count}"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="0,0,0,1"
+                    Padding="8,4">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding ImpactedTables}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="6"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ImpactTableChipViewModel">
+                                <Button Classes="impact-table-chip"
+                                        Classes.active="{Binding IsSelected}"
+                                        Classes.blocked="{Binding IsBlocked}"
+                                        Command="{Binding $parent[UserControl].((vm:ImpactPreviewViewModel)DataContext).SelectTableChipCommand}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <ic:SymbolIcon Symbol="Table" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding ChipLabel}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+
+            <!-- 4. Before -> After Diff Grid -->
+            <DataGrid x:Name="DiffDataGrid"
+                      Grid.Row="3"
+                      ItemsSource="{Binding DiffRows}"
+                      IsVisible="{Binding HasReport}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      SelectionMode="Single"
+                      GridLinesVisibility="All"
+                      HorizontalGridLinesBrush="{DynamicResource AppTableGridLinesHorizontalBrush}"
+                      VerticalGridLinesBrush="{DynamicResource AppTableGridLinesVerticalBrush}"
+                      CanUserResizeColumns="True"
+                      CanUserSortColumns="False"
+                      HeadersVisibility="Column"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      BorderThickness="0"
+                      RowHeight="22"
+                      LoadingRow="OnLoadingRow">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="CHANGE"
+                                        Binding="{Binding DiffKindLabel}"
+                                        CellStyleClasses="diff-gutter"
+                                        Width="82"/>
+                    <DataGridTextColumn Header="ROW KEY"
+                                        Binding="{Binding PrimaryKeyDisplay}"
+                                        CellStyleClasses="diff-gutter"
+                                        Width="110"/>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- 4b. Empty State -->
+            <Border Grid.Row="3"
+                    IsVisible="{Binding ShowEmptyState}"
+                    Background="{DynamicResource AppWorkspaceBrush}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="6">
+                    <ic:SymbolIcon Symbol="ShieldCheckmark" FontSize="32" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Blast-Radius Dry Run Ready"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource AppTextSecondaryBrush}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Click Dry Run (Shift+F5) to preview UPDATE / DELETE / INSERT changes and foreign-key cascades before committing."
+                               FontSize="11"
+                               Foreground="{DynamicResource AppTextMutedBrush}"
+                               HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 4c. Shadow-Free Async Loading Overlay -->
+            <Border Grid.Row="3"
+                    IsVisible="{Binding IsLoading}"
+                    Background="{DynamicResource AppWorkspaceBrush}"
+                    Opacity="0.96">
+                <Border Background="{DynamicResource AppSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="20,14"
+                        MinWidth="260"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center">
+                    <StackPanel Spacing="10">
+                        <ProgressBar IsIndeterminate="True"
+                                     Height="4"
+                                     CornerRadius="2"
+                                     Foreground="{DynamicResource AppAccentBrush}"
+                                     Background="{DynamicResource AppBorderBrush}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                            <ic:SymbolIcon Symbol="ShieldCheckmark" FontSize="15" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding LoadingMessage}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

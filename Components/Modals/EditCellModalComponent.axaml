@@ -182,6 +182,15 @@
                                 </StackPanel>
                             </Button>
 
+                            <Button Classes="classic-tool-btn"
+                                    Command="{Binding PreviewDryRunCommand}"
+                                    ToolTip.Tip="Preview this UPDATE in a safe, isolated Dry Run before saving">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <ui:FASymbolIcon Symbol="Important" FontSize="11" Foreground="{DynamicResource AppWarningForegroundBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Dry Run" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
                             <Button Classes="quell-btn-primary" 
                                     Command="{Binding ExecuteAndSaveCommand}"
                                     IsEnabled="{Binding !IsExecuting}">

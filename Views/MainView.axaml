@@ -74,5 +74,6 @@
         <components:SettingsModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="103" DataContext="{Binding SettingsModal}" />
         <components:DatabaseDiagramModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="105" DataContext="{Binding DiagramModal}" />
         <components:UpdateModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="106" DataContext="{Binding UpdateModal}" />
+        <components:DryRunModalComponent Grid.Row="0" Grid.RowSpan="3" ZIndex="109" DataContext="{Binding DryRunModal}" />
     </Grid>
 </UserControl>

@@ -61,6 +61,18 @@
                         <TextBlock Text="Delete" FontSize="11" Foreground="{DynamicResource AppDangerForegroundBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button Classes="classic-tool-btn"
+                        Command="{Binding UndoLastDbEditCommand}"
+                        IsEnabled="{Binding CanUndoLastDbEdit}"
+                        Height="25"
+                        MinHeight="25"
+                        Padding="8,2"
+                        ToolTip.Tip="{Binding UndoButtonTooltip}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <ui:FASymbolIcon Symbol="Undo" FontSize="11" Foreground="{DynamicResource AppAccentBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Undo Last DB Edit" FontSize="11" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <!-- Middle: Query Generation / Execution Pill -->
