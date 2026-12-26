@@ -9,27 +9,17 @@
              xmlns:ui="using:FluentAvalonia.UI.Controls"
               mc:Ignorable="d" d:DesignWidth="850" d:DesignHeight="680"
               x:Class="Quell.Components.SettingsModalComponent"
-              x:DataType="vm:SettingsModalViewModel">
+              x:DataType="vm:SettingsModalViewModel"
+              IsVisible="{Binding IsOpen}">
 
     <!-- Composed Settings & Preferences Modal Dialog Component -->
-    <Grid IsVisible="{Binding IsOpen}">
-        <!-- Semi-transparent Dimming Backdrop (Dismisses modal on click) -->
-        <Border Classes="modal-backdrop" Cursor="Hand" Background="{DynamicResource AppModalOverlayBrush}" 
-                Focusable="False" FocusAdorner="{x:Null}"
-                PointerPressed="OnBackdropPointerPressed" />
-
-        <!-- Centered Settings Dialog Card -->
-        <Border Classes="modal-dialog-card"
-                MaxWidth="820"
-                MaxHeight="620"
-                Margin="12"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Stretch"
-                Background="{DynamicResource AppSurfaceBrush}"
-                Focusable="False">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="240" />
-            </i:Interaction.Behaviors>
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CloseCommand}"
+                                      DialogMaxWidth="820"
+                                      DialogMaxHeight="620"
+                                      DialogMargin="12"
+                                      DialogVerticalAlignment="Stretch"
+                                      UseSurfaceBackground="True">
             <Grid RowDefinitions="Auto, *, Auto">
                 
                 <!-- 1. Header Bar -->
@@ -144,6 +134,5 @@
                     </Grid>
                 </Border>
             </Grid>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>

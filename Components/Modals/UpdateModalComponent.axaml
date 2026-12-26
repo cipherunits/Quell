@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Quell.ViewModels"
+             xmlns:components="using:Quell.Components"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:b="using:Quell.Behaviors"
              xmlns:ui="using:FluentAvalonia.UI.Controls"
@@ -13,23 +14,13 @@
              IsVisible="{Binding IsOpen}">
 
     <!-- Reusable Software Update 3-Step Modern Dialog (Available -> Downloading -> Ready) -->
-    <Grid>
-        <!-- Backdrop (Click to dismiss) -->
-        <Border Classes="modal-backdrop" Cursor="Hand" Focusable="False" FocusAdorner="{x:Null}" Background="{DynamicResource AppModalOverlayBrush}" PointerPressed="OnBackdropPointerPressed" />
-
-        <!-- Centered Dialog Window Card -->
-        <Border Classes="modal-dialog-card"
-                Background="{DynamicResource AppSurfaceBrush}"
-                Focusable="False"
-                MaxWidth="460"
-                MaxHeight="680"
-                Margin="14"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Center">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.93" DurationMs="200" />
-            </i:Interaction.Behaviors>
-            
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding DismissCommand}"
+                                      DialogMaxWidth="460"
+                                      DialogMaxHeight="680"
+                                      DialogMargin="14"
+                                      DialogVerticalAlignment="Center"
+                                      UseSurfaceBackground="True">
             <Panel Margin="24,22">
 
                 <!-- ======================================================== -->
@@ -273,6 +264,5 @@
                 </StackPanel>
 
             </Panel>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>

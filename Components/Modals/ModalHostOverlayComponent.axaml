@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:components="using:Quell.Components"
+             x:Class="Quell.Components.ModalHostOverlayComponent"
+             x:DataType="vm:MainViewModel">
+
+    <!-- Centralized Top-Level Modal Dialog Host (Shared by MainWindow & MainView) -->
+    <Panel>
+        <components:ConnectDatabaseModalComponent ZIndex="100" DataContext="{Binding ConnectModal}" />
+        <components:ConfirmActionModalComponent ZIndex="101" DataContext="{Binding ConfirmModal}" />
+        <components:ExportDataModalComponent ZIndex="102" DataContext="{Binding ExportModal}" />
+        <components:SettingsModalComponent ZIndex="103" DataContext="{Binding SettingsModal}" />
+        <components:EditCellModalComponent ZIndex="104" DataContext="{Binding SampleQueryResult.EditCellModal}" />
+        <components:DatabaseDiagramModalComponent ZIndex="105" DataContext="{Binding DiagramModal}" />
+        <components:UpdateModalComponent ZIndex="106" DataContext="{Binding UpdateModal}" />
+        <components:ImportDataModalComponent ZIndex="107" DataContext="{Binding ImportModal}" />
+        <components:ForeignKeyInspectorModalComponent ZIndex="108" DataContext="{Binding SampleQueryResult.ForeignKeyInspectorModal}" />
+        <components:UserManagementModalComponent ZIndex="109" DataContext="{Binding UserManagementModal}" />
+        <components:DryRunModalComponent ZIndex="110" DataContext="{Binding DryRunModal}" />
+    </Panel>
+</UserControl>

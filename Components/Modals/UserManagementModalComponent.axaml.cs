@@ -49,12 +49,4 @@ public partial class UserManagementModalComponent : UserControl
             Grid.SetColumnSpan(UserEditorPane, 1);
         }
     }
-
-    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (DataContext is UserManagementModalViewModel vm)
-        {
-            vm.CloseCommand.Execute(null);
-        }
-    }
 }

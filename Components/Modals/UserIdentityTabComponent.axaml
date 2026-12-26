@@ -1,0 +1,252 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Quell.Components.UserIdentityTabComponent"
+             x:DataType="vm:UserManagementModalViewModel">
+
+    <!-- TAB 1: IDENTITY, TARGET DATABASES & ACCESS PRESETS -->
+    <StackPanel Spacing="12">
+
+        <!-- Account Details Card -->
+        <Border Classes="quell-card" Padding="14,12">
+            <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="ACCOUNT DETAILS"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               LetterSpacing="0.6"
+                               Foreground="{DynamicResource AppTextMutedBrush}"
+                               VerticalAlignment="Center"/>
+
+                    <!-- Account Type Toggle (User vs Role) for MSSQL / PG -->
+                    <Border Grid.Column="1"
+                            Classes="quell-segmented-track"
+                            IsVisible="{Binding SupportsRoleAccountKind}">
+                        <UniformGrid Rows="1" Columns="2">
+                            <Button Classes="quell-segmented-tab"
+                                    Classes.active="{Binding IsUserAccountKind}"
+                                    Command="{Binding SelectAccountKindCommand}"
+                                    CommandParameter="UserWithLogin">
+                                <TextBlock Classes="seg-label" Text="User (Login)"/>
+                            </Button>
+                            <Button Classes="quell-segmented-tab"
+                                    Classes.active="{Binding IsRoleAccountKind}"
+                                    Command="{Binding SelectAccountKindCommand}"
+                                    CommandParameter="RoleOnly">
+                                <TextBlock Classes="seg-label" Text="Role (Group)"/>
+                            </Button>
+                        </UniformGrid>
+                    </Border>
+                </Grid>
+
+                <Grid ColumnDefinitions="*, 10, *" RowDefinitions="Auto, Auto" RowSpacing="8">
+                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="4">
+                        <TextBlock Text="Username / Role Name"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                        <TextBox Classes="user-field"
+                                 Text="{Binding Username, Mode=TwoWay}"
+                                 IsReadOnly="{Binding IsEditMode}"
+                                 PlaceholderText="e.g. readonly_app"/>
+                    </StackPanel>
+
+                    <!-- MySQL Host -->
+                    <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4" IsVisible="{Binding IsMySql}">
+                        <Grid ColumnDefinitions="*, Auto">
+                            <TextBlock Grid.Column="0"
+                                       Text="Host"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                <Button Classes="classic-tool-btn" Padding="6,1" MinHeight="20" FontSize="10"
+                                        Command="{Binding SetHostPresetCommand}" CommandParameter="%" Content="%"/>
+                                <Button Classes="classic-tool-btn" Padding="6,1" MinHeight="20" FontSize="10"
+                                        Command="{Binding SetHostPresetCommand}" CommandParameter="localhost" Content="localhost"/>
+                            </StackPanel>
+                        </Grid>
+                        <TextBox Classes="user-field"
+                                 Text="{Binding Host, Mode=TwoWay}"
+                                 IsReadOnly="{Binding IsEditMode}"
+                                 PlaceholderText="%"/>
+                    </StackPanel>
+
+                    <!-- Schema (MSSQL / PG) -->
+                    <StackPanel Grid.Row="0" Grid.Column="2" Spacing="4" IsVisible="{Binding !IsMySql}">
+                        <TextBlock Text="Target Schema"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                        <TextBox Classes="user-field"
+                                 Text="{Binding TargetSchema, Mode=TwoWay}"
+                                 PlaceholderText="public / dbo"/>
+                    </StackPanel>
+
+                    <!-- Password & Confirm -->
+                    <StackPanel Grid.Row="1" Grid.Column="0" Spacing="4" IsVisible="{Binding ShowPasswordInputs}">
+                        <TextBlock Text="{Binding PasswordLabel}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                        <Grid>
+                            <TextBox Classes="user-field"
+                                     Text="{Binding Password, Mode=TwoWay}"
+                                     PasswordChar="*"
+                                     RevealPassword="{Binding IsPasswordRevealed}"
+                                     Padding="10,0,32,0"
+                                     PlaceholderText="Strong password"/>
+                            <Button Classes="quell-tab-close-btn"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,6,0"
+                                    Width="22" Height="22"
+                                    Command="{Binding TogglePasswordVisibilityCommand}"
+                                    ToolTip.Tip="Show / Hide Password">
+                                <ui:FASymbolIcon Symbol="Preview" FontSize="11"/>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4" IsVisible="{Binding ShowPasswordInputs}">
+                        <TextBlock Text="Confirm Password"
+                                   FontSize="11"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                        <TextBox Classes="user-field"
+                                 Text="{Binding ConfirmPassword, Mode=TwoWay}"
+                                 PasswordChar="*"
+                                 RevealPassword="{Binding IsPasswordRevealed}"
+                                 PlaceholderText="Repeat password"/>
+                    </StackPanel>
+                </Grid>
+
+                <CheckBox IsChecked="{Binding CreateServerLogin, Mode=TwoWay}"
+                          Content="Create / update server-level LOGIN (recommended for MSSQL)"
+                          FontSize="11.5"
+                          Foreground="{DynamicResource AppTextSecondaryBrush}"
+                          IsVisible="{Binding IsMssql}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Multi-Database Target Selector Card -->
+        <Border Classes="quell-card" Padding="14,12">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="TARGET DATABASES ON THIS SERVER"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               LetterSpacing="0.6"
+                               Foreground="{DynamicResource AppTextMutedBrush}"
+                               VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                        <Button Classes="classic-tool-btn"
+                                Command="{Binding SelectCurrentDatabaseOnlyCommand}"
+                                Content="Active DB Only"/>
+                        <Button Classes="classic-tool-btn"
+                                Command="{Binding SelectAllDatabasesCommand}"
+                                Content="Select All"/>
+                    </StackPanel>
+                </Grid>
+
+                <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding TargetDatabases}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SelectableDatabaseOption">
+                                <Border Background="{DynamicResource AppSurfaceBrush}"
+                                        BorderBrush="{DynamicResource AppBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="8,4"
+                                        Margin="0,0,6,6">
+                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                              Content="{Binding Name}"
+                                              FontSize="11.5"
+                                              Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
+        <!-- Access Presets Card -->
+        <Border Classes="quell-card" Padding="14,12">
+            <StackPanel Spacing="8">
+                <TextBlock Text="ACCESS LEVEL PRESETS"
+                           FontSize="10.5"
+                           FontWeight="Bold"
+                           LetterSpacing="0.6"
+                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+
+                <UniformGrid Columns="2" HorizontalAlignment="Stretch">
+                    <Button Classes="preset-card"
+                            Classes.active="{Binding IsReadOnlyPreset}"
+                            Command="{Binding SelectPresetCommand}"
+                            CommandParameter="ReadOnly"
+                            Margin="0,0,6,6">
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <materialIcons:MaterialIcon Kind="EyeOutline" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                <TextBlock Text="Read-Only" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="SELECT only on tables &amp; views; no writes or schema changes." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="preset-card"
+                            Classes.active="{Binding IsReadWritePreset}"
+                            Command="{Binding SelectPresetCommand}"
+                            CommandParameter="ReadWrite"
+                            Margin="0,0,0,6">
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <materialIcons:MaterialIcon Kind="PencilOutline" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                <TextBlock Text="Read &amp; Write" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="SELECT, INSERT, UPDATE, DELETE &amp; EXECUTE for app services." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="preset-card"
+                            Classes.active="{Binding IsDeveloperPreset}"
+                            Command="{Binding SelectPresetCommand}"
+                            CommandParameter="DeveloperDdl"
+                            Margin="0,0,6,0">
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <materialIcons:MaterialIcon Kind="CodeBraces" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                <TextBlock Text="Developer / DDL" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="Read/Write plus CREATE, ALTER, DROP &amp; INDEX permissions." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Button>
+
+                    <Button Classes="preset-card"
+                            Classes.active="{Binding IsAdminPreset}"
+                            Command="{Binding SelectPresetCommand}"
+                            CommandParameter="AdminOwner">
+                        <StackPanel Spacing="2">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <materialIcons:MaterialIcon Kind="ShieldCrownOutline" Width="14" Height="14" Foreground="{DynamicResource AppAccentBrush}"/>
+                                <TextBlock Text="Admin / Owner" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AppTextPrimaryBrush}"/>
+                            </StackPanel>
+                            <TextBlock Text="Full privileges / db_owner control on selected database(s)." FontSize="10.5" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Button>
+                </UniformGrid>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

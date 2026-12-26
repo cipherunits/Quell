@@ -1,0 +1,379 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Quell.Components.SidebarSavedQueriesPanelComponent"
+             x:DataType="vm:SidebarViewModel">
+
+    <!-- PANEL B: SAVED QUERIES (Folders + Pinned + Drag-Drop) -->
+    <Grid RowDefinitions="Auto, Auto, *, Auto">
+        <!-- Search Bar -->
+        <Border Grid.Row="0"
+                Classes="quell-input-box"
+                Margin="12,0,12,8">
+            <Grid ColumnDefinitions="Auto, *, Auto">
+                <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="14" Height="14" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1"
+                         Text="{Binding SavedQuerySearchFilter, Mode=TwoWay}"
+                         PlaceholderText="Search saved queries…"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         FontSize="12.5"
+                         VerticalAlignment="Center"
+                         MinHeight="24"/>
+                <Button Grid.Column="2"
+                        Classes="row-inline-btn"
+                        Command="{Binding ClearSavedQuerySearchFilterCommand}"
+                        IsVisible="{Binding HasSavedQuerySearchFilter}">
+                    <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Inline Creation Bars (New Folder or Save Current Query) -->
+        <StackPanel Grid.Row="1" Margin="12,0,12,8" Spacing="6">
+            <!-- New Folder Form -->
+            <Border IsVisible="{Binding IsCreatingFolder}"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="New Folder" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <TextBox Text="{Binding NewFolderName, Mode=TwoWay}"
+                             PlaceholderText="Folder name (e.g. Reports)…"
+                             FontSize="12"
+                             Height="28"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Classes="history-ghost-btn" Command="{Binding CancelCreateFolderCommand}" Content="Cancel"/>
+                        <Button Classes="history-pri-btn" Command="{Binding ConfirmCreateFolderCommand}" Content="Create"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- New Saved Query Form -->
+            <Border IsVisible="{Binding IsCreatingSavedQuery}"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="Save Active Editor Query" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <TextBox Text="{Binding NewSavedQueryTitle, Mode=TwoWay}"
+                             PlaceholderText="Query title…"
+                             FontSize="12"
+                             Height="28"/>
+                    <TextBox Text="{Binding NewSavedQueryFolder, Mode=TwoWay}"
+                             PlaceholderText="Folder name (optional)…"
+                             FontSize="12"
+                             Height="28"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Classes="history-ghost-btn" Command="{Binding CancelCreateSavedQueryCommand}" Content="Cancel"/>
+                        <Button Classes="history-pri-btn" Command="{Binding ConfirmCreateSavedQueryCommand}" Content="Save"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Scrollable Folders, Unfiled Queries & PINNED section -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="2" Margin="0,0,0,8">
+                <!-- Folders -->
+                <ItemsControl ItemsSource="{Binding SavedQueryFolders}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SavedQueryFolderViewModel">
+                            <StackPanel Spacing="1">
+                                <!-- Folder Header Row (Drop target for dragging queries) -->
+                                <Border Classes="sidebar-row-item"
+                                        Classes.drag-over="{Binding IsDragOver}"
+                                        Margin="8,0"
+                                        DragDrop.AllowDrop="True"
+                                        PointerPressed="OnSavedFolderPointerPressed">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Delete Folder (Keep Queries)"
+                                                      Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryFolderCommand}"
+                                                      CommandParameter="{Binding}">
+                                                <MenuItem.Icon>
+                                                    <ui:FASymbolIcon Symbol="Delete" FontSize="11" Foreground="#F2677A"/>
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <Grid ColumnDefinitions="Auto, *, Auto">
+                                        <PathIcon Grid.Column="0"
+                                                  Data="M6 9l6 6 6-6"
+                                                  Width="10" Height="10"
+                                                  Foreground="{DynamicResource AppTextMutedBrush}"
+                                                  Margin="0,0,8,0"
+                                                  VerticalAlignment="Center"
+                                                  IsVisible="{Binding IsExpanded}"/>
+                                        <PathIcon Grid.Column="0"
+                                                  Data="M9 6l6 6-6 6"
+                                                  Width="10" Height="10"
+                                                  Foreground="{DynamicResource AppTextMutedBrush}"
+                                                  Margin="0,0,8,0"
+                                                  VerticalAlignment="Center"
+                                                  IsVisible="{Binding !IsExpanded}"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{Binding Name}"
+                                                   FontSize="13"
+                                                   FontWeight="Medium"
+                                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding CountText}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                   VerticalAlignment="Center"
+                                                   Margin="6,0,0,0"/>
+                                    </Grid>
+                                </Border>
+
+                                <!-- Folder Child Queries -->
+                                <ItemsControl ItemsSource="{Binding Items}"
+                                              IsVisible="{Binding IsExpanded}"
+                                              Margin="8,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SavedQueryItemViewModel">
+                                            <Border Classes="sidebar-row-item"
+                                                    Classes.active="{Binding IsSelected}"
+                                                    Padding="24,0,6,0"
+                                                    PointerPressed="OnSavedQueryPointerPressed"
+                                                    PointerMoved="OnSavedQueryPointerMoved"
+                                                    DoubleTapped="OnSavedQueryDoubleTapped">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Open in New Tab"
+                                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).OpenSavedQueryInNewTabCommand}"
+                                                                  CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="Run Query"
+                                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).RunSavedQueryCommand}"
+                                                                  CommandParameter="{Binding}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="Pin / Unpin"
+                                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
+                                                                  CommandParameter="{Binding}"/>
+                                                        <MenuItem Header="Rename"
+                                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).StartRenameSavedQueryCommand}"
+                                                                  CommandParameter="{Binding}"/>
+                                                        <Separator/>
+                                                        <MenuItem Header="Delete"
+                                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryItemCommand}"
+                                                                  CommandParameter="{Binding}"/>
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
+                                                <Grid ColumnDefinitions="Auto, *, Auto">
+                                                    <materialIcons:MaterialIcon Grid.Column="0"
+                                                                   Kind="FileCodeOutline"
+                                                                   Width="14" Height="14"
+                                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                                   Margin="0,0,7,0"
+                                                                   VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1"
+                                                               Classes="row-title"
+                                                               Text="{Binding Title}"
+                                                               IsVisible="{Binding !IsRenaming}"
+                                                               FontSize="12.5"
+                                                               VerticalAlignment="Center"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBox Grid.Column="1"
+                                                             Text="{Binding EditingTitle, Mode=TwoWay}"
+                                                             IsVisible="{Binding IsRenaming}"
+                                                             KeyDown="OnSavedQueryRenameKeyDown"
+                                                             LostFocus="OnSavedQueryRenameLostFocus"
+                                                             FontSize="12"
+                                                             Height="24"
+                                                             Padding="4,0"
+                                                             VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="2"
+                                                                Orientation="Horizontal"
+                                                                Spacing="2"
+                                                                IsVisible="{Binding IsSelected}"
+                                                                VerticalAlignment="Center"
+                                                                Margin="4,0,0,0">
+                                                        <Button Classes="row-inline-btn"
+                                                                Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).StartRenameSavedQueryCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Rename">
+                                                            <materialIcons:MaterialIcon Kind="PencilOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                        </Button>
+                                                        <Button Classes="row-inline-btn"
+                                                                Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Pin / Unpin">
+                                                            <materialIcons:MaterialIcon Kind="StarOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                                        </Button>
+                                                        <Button Classes="row-inline-btn"
+                                                                Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryItemCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip.Tip="Delete">
+                                                            <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="12" Height="12" Foreground="{DynamicResource AppDangerForegroundBrush}"/>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Root / Unfiled Queries -->
+                <ItemsControl ItemsSource="{Binding UnfiledSavedQueries}" Margin="8,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SavedQueryItemViewModel">
+                            <Border Classes="sidebar-row-item"
+                                    Classes.active="{Binding IsSelected}"
+                                    Padding="10,0,6,0"
+                                    PointerPressed="OnSavedQueryPointerPressed"
+                                    PointerMoved="OnSavedQueryPointerMoved"
+                                    DoubleTapped="OnSavedQueryDoubleTapped">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Open in New Tab"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).OpenSavedQueryInNewTabCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Run Query"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).RunSavedQueryCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                        <Separator/>
+                                        <MenuItem Header="Pin / Unpin"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Rename"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).StartRenameSavedQueryCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                        <Separator/>
+                                        <MenuItem Header="Delete"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryItemCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+                                <Grid ColumnDefinitions="Auto, *, Auto">
+                                    <materialIcons:MaterialIcon Grid.Column="0"
+                                                   Kind="FileCodeOutline"
+                                                   Width="14" Height="14"
+                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                   Margin="0,0,7,0"
+                                                   VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1"
+                                               Classes="row-title"
+                                               Text="{Binding Title}"
+                                               IsVisible="{Binding !IsRenaming}"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding EditingTitle, Mode=TwoWay}"
+                                             IsVisible="{Binding IsRenaming}"
+                                             KeyDown="OnSavedQueryRenameKeyDown"
+                                             LostFocus="OnSavedQueryRenameLostFocus"
+                                             FontSize="12"
+                                             Height="24"
+                                             Padding="4,0"
+                                             VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="2"
+                                                Orientation="Horizontal"
+                                                Spacing="2"
+                                                IsVisible="{Binding IsSelected}"
+                                                VerticalAlignment="Center"
+                                                Margin="4,0,0,0">
+                                        <Button Classes="row-inline-btn"
+                                                Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).StartRenameSavedQueryCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Rename">
+                                            <materialIcons:MaterialIcon Kind="PencilOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                        </Button>
+                                        <Button Classes="row-inline-btn"
+                                                Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Pin / Unpin">
+                                            <materialIcons:MaterialIcon Kind="StarOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                                        </Button>
+                                        <Button Classes="row-inline-btn"
+                                                Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DeleteSavedQueryItemCommand}"
+                                                CommandParameter="{Binding}"
+                                                ToolTip.Tip="Delete">
+                                            <materialIcons:MaterialIcon Kind="TrashCanOutline" Width="12" Height="12" Foreground="{DynamicResource AppDangerForegroundBrush}"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- PINNED Section -->
+                <TextBlock Classes="sidebar-group-label"
+                           Text="PINNED"
+                           IsVisible="{Binding HasPinnedSavedQueries}"/>
+                <ItemsControl ItemsSource="{Binding PinnedSavedQueries}"
+                              IsVisible="{Binding HasPinnedSavedQueries}"
+                              Margin="8,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SavedQueryItemViewModel">
+                            <Border Classes="sidebar-row-item"
+                                    Classes.active="{Binding IsSelected}"
+                                    Padding="10,0,6,0"
+                                    PointerPressed="OnSavedQueryPointerPressed"
+                                    DoubleTapped="OnSavedQueryDoubleTapped">
+                                <Grid ColumnDefinitions="Auto, *, Auto">
+                                    <materialIcons:MaterialIcon Grid.Column="0"
+                                                   Kind="Star"
+                                                   Width="13" Height="13"
+                                                   Foreground="{DynamicResource AppStarGoldBrush}"
+                                                   Margin="0,0,8,0"
+                                                   VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1"
+                                               Classes="row-title"
+                                               Text="{Binding Title}"
+                                               FontSize="12.5"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <Button Grid.Column="2"
+                                            Classes="row-inline-btn"
+                                            IsVisible="{Binding IsSelected}"
+                                            Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).TogglePinSavedQueryCommand}"
+                                            CommandParameter="{Binding}"
+                                            ToolTip.Tip="Unpin">
+                                        <materialIcons:MaterialIcon Kind="StarOffOutline" Width="12" Height="12" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Empty State -->
+                <StackPanel IsVisible="{Binding HasNoSavedQueries}"
+                            HorizontalAlignment="Center"
+                            Spacing="6"
+                            Margin="16,32">
+                    <materialIcons:MaterialIcon Kind="BookmarkOutline" Width="26" Height="26" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="No saved queries yet" FontSize="12" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Press Ctrl+S or click + above to save a query." FontSize="11" Foreground="{DynamicResource AppTextMutedBrush}" TextWrapping="Wrap" TextAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer Hint -->
+        <Border Grid.Row="3"
+                BorderBrush="{DynamicResource AppSidebarBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,10">
+            <TextBlock Text="Drag a query into a folder. Double-click opens it in a new tab."
+                       FontSize="11.5"
+                       Foreground="{DynamicResource AppTextMutedBrush}"
+                       TextWrapping="Wrap"
+                       LineHeight="16"/>
+        </Border>
+    </Grid>
+</UserControl>

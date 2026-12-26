@@ -22,11 +22,6 @@ All `UserControl` components share `namespace Quell.Components` (`xmlns:componen
 
 ```text
 Components/
-├── Buttons/
-│   ├── ActionButtonComponent.axaml               # Primary accent button (quell-btn-primary) with FASymbol + Text
-│   ├── ToolButtonComponent.axaml                 # Compact secondary toolbar button (classic-tool-btn)
-│   └── IconButtonComponent.axaml                 # Compact 22x22 icon-only menu/action button (classic-menu-btn)
-│
 ├── Editor/
 │   ├── EditorComponent.axaml                     # Composed multi-tab SQL query editor workspace
 │   ├── EditorTabStripComponent.axaml             # Reusable auto-expanding uniform tab strip with close & add actions
@@ -40,9 +35,11 @@ Components/
 │   └── SchemaPropertiesTableComponent.axaml      # Database schema, table columns, PK/FK, and metadata viewer
 │
 ├── Modals/
-│   ├── ModalOverlayComponent.axaml               # Universal base modal backdrop & dialog card
+│   ├── ModalOverlayComponent.axaml               # Universal responsive modal backdrop, card chrome & GPU entrance wrapper
+│   ├── ModalHostOverlayComponent.axaml           # Centralized top-level modal host shared by MainWindow & MainView
 │   ├── ConnectDatabaseModalComponent.axaml       # Multi-engine database connection configuration dialog
 │   ├── ConfirmActionModalComponent.axaml         # Action confirmation & danger alert dialog
+│   ├── DryRunModalComponent.axaml                # Safe & isolated Dry Run pre-flight dialog
 │   ├── ExportDataModalComponent.axaml            # Data export format (CSV/JSON/SQL/TSV) modal
 │   ├── ImportDataModalComponent.axaml            # Visual Excel/CSV import & column mapping modal (+ MappingSurfaceControl.cs)
 │   ├── EditCellModalComponent.axaml              # Graphical cell editor & UPDATE SQL generator modal
@@ -50,7 +47,10 @@ Components/
 │   ├── DatabaseDiagramModalComponent.axaml       # Interactive pan/zoom ER diagram modal (+ DiagramSurfaceControl.cs)
 │   ├── SettingsModalComponent.axaml              # Composed preferences & customization dialog
 │   ├── UpdateModalComponent.axaml                # 3-step software update modal (Available -> Downloading -> Ready)
-│   └── UserManagementModalComponent.axaml        # Multi-engine database user, role & permission manager modal
+│   ├── UserManagementModalComponent.axaml        # Multi-engine database user, role & permission manager modal
+│   ├── UserIdentityTabComponent.axaml            # User Management tab: identity, target databases & access presets
+│   ├── UserPermissionsTabComponent.axaml         # User Management tab: granular privileges, engine roles & table matrix
+│   └── UserSqlPreviewTabComponent.axaml          # User Management tab: generated SQL preview & existing grants
 │
 ├── Settings/
 │   ├── SettingsCategoriesNavComponent.axaml      # Categories navigation sidebar for Settings modal
@@ -68,19 +68,28 @@ Components/
 │   └── TerminalSessionView.axaml                 # Interactive terminal control host with missing-CLI fallback banner
 │
 ├── Navigation/
-│   ├── NavbarComponent.axaml                     # Composed top navigation bar (MenuBar + MainToolbar)
-│   ├── MainMenuBarComponent.axaml                # Native desktop menu bar, brand icon & connection badge
-│   ├── MainToolbarComponent.axaml                # Execution & document action toolbar (Run F5, New Tab, Save, Connect)
+│   ├── NavbarComponent.axaml                     # Composed top titlebar, menu strip & responsive action toolbar
+│   ├── NavbarDatabaseSwitcherComponent.axaml     # Active database/server switcher pill & searchable flyout
+│   ├── WindowChromeControlsComponent.axaml       # Desktop minimize, maximize/restore & close chrome controls
 │   ├── StatusBarComponent.axaml                  # Bottom status bar with connection & update badges
 │   └── ToolWindowHeaderComponent.axaml           # Reusable tool window header with title & close command
 │
 ├── Panels/
-│   ├── SidebarComponent.axaml                    # Collapsible left activity rail & Object Explorer / Queries / History drawer
-│   ├── ObjectExplorerEmptyStateComponent.axaml   # Empty state connection card for Object Explorer
-│   └── FooterComponent.axaml                     # Collapsible & maximizable bottom Results / Schema / Terminal dock
+│   ├── SidebarComponent.axaml                    # Composed activity rail & expandable modular sidebar drawer
+│   ├── SidebarIconRailComponent.axaml            # Left 56px vertical activity icon rail
+│   ├── SidebarExplorerPanelComponent.axaml       # Object Explorer tree, search, folder drag-drop & context menus
+│   ├── SidebarSavedQueriesPanelComponent.axaml   # Saved queries folders, pinned items, drag-drop & inline rename
+│   ├── SidebarHistoryPanelComponent.axaml        # Query history search, segmented filters & grouped cards
+│   ├── SidebarConnectionsPanelComponent.axaml    # Saved database connections list & context actions
+│   ├── ImpactPreviewComponent.axaml              # Dry-run blast-radius impact preview dock tab
+│   └── FooterComponent.axaml                     # Collapsible & maximizable bottom Results / Schema / Impact / Terminal dock
 │
 └── Splash/
     └── SplashScreenCardComponent.axaml           # Frameless splash card with SQLite startup preload progress
+
+Resources/
+├── ClassicStyles.axaml                           # Standardized buttons, modals, segmented tabs, inputs & GPU/CPU motion
+└── SidebarStyles.axaml                           # Shared styles for Sidebar rail & panel components
 
 Themes/
 ├── ThemeTokens.axaml                             # Shared corner radii, table dimensions & typography tokens
@@ -108,29 +117,18 @@ xmlns:components="using:Quell.Components"
 
 ---
 
-### 3.1 Button Primitives (`ActionButtonComponent`, `ToolButtonComponent`, `IconButtonComponent`)
-* **Files:**
-  * [ActionButtonComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Buttons/ActionButtonComponent.axaml) | [ActionButtonComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Buttons/ActionButtonComponent.axaml.cs)
-  * [ToolButtonComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Buttons/ToolButtonComponent.axaml) | [ToolButtonComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Buttons/ToolButtonComponent.axaml.cs)
-  * [IconButtonComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Buttons/IconButtonComponent.axaml) | [IconButtonComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Buttons/IconButtonComponent.axaml.cs)
-* **Description:** Reusable button `UserControl` wrappers exposing `StyledProperty` bindings over Quell's `quell-btn-primary`, `classic-tool-btn`, and `classic-menu-btn` styles with `FluentAvalonia` symbols (`FASymbol`).
-
-#### Styled Properties:
-* `ActionButtonComponent`: `Text` (`string`), `Symbol` (`FASymbol`, default `Play`), `Command` (`ICommand?`), `CommandParameter` (`object?`)
-* `ToolButtonComponent`: `Text` (`string`), `Symbol` (`FASymbol`, default `Add`), `Command` (`ICommand?`), `CommandParameter` (`object?`)
-* `IconButtonComponent`: `Symbol` (`FASymbol`, default `Refresh`), `Command` (`ICommand?`), `CommandParameter` (`object?`)
+### 3.1 Standardized Button Style Classes (`Resources/ClassicStyles.axaml`)
+* **File:** [ClassicStyles.axaml](file:///c:/Users/ehsan/Desktop/Quell/Resources/ClassicStyles.axaml)
+* **Description:** Native Avalonia `Button` primitives styled directly via shared design-system classes (`quell-btn-primary`, `classic-tool-btn`, `quell-btn-danger`, `classic-menu-btn`, `panel-icon-btn`, `row-inline-btn`) to avoid unnecessary `UserControl` wrapper overhead while preserving full GPU/CPU motion behavior and Color Maker overrides.
 
 #### XAML Usage Example:
 ```xml
 <StackPanel Orientation="Horizontal" Spacing="6">
-    <components:ActionButtonComponent Text="Run Query"
-                                      Symbol="Play"
-                                      Command="{Binding ExecuteQueryCommand}" />
-    <components:ToolButtonComponent Text="New Tab"
-                                    Symbol="Add"
-                                    Command="{Binding Editor.AddTabCommand}" />
-    <components:IconButtonComponent Symbol="Refresh"
-                                    Command="{Binding RefreshCommand}" />
+    <Button Classes="quell-btn-primary" Command="{Binding ExecuteQueryCommand}" Content="Run Query" />
+    <Button Classes="classic-tool-btn" Command="{Binding Editor.AddTabCommand}" Content="New Tab" />
+    <Button Classes="classic-menu-btn" Command="{Binding RefreshCommand}">
+        <ui:FASymbolIcon Symbol="Refresh" FontSize="11" />
+    </Button>
 </StackPanel>
 ```
 
@@ -236,43 +234,42 @@ var tableControl = new QueryResultTableComponent { DataContext = tableVm };
 
 ---
 
-### 3.6 `ModalOverlayComponent` (Universal Modal Base Card)
-* **File:** [ModalOverlayComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalOverlayComponent.axaml) | [ModalOverlayComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalOverlayComponent.axaml.cs)
-* **Description:** Foundational reusable modal card supporting arbitrary custom content via `ModalContent` (`[Content]`), interactive backdrop dismissal, and GPU-gated entrance motion.
+### 3.6 `ModalOverlayComponent` & `ModalHostOverlayComponent` (Universal Modal Shell & Host)
+* **Files:**
+  * [ModalOverlayComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalOverlayComponent.axaml) | [ModalOverlayComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalOverlayComponent.axaml.cs)
+  * [ModalHostOverlayComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalHostOverlayComponent.axaml) | [ModalHostOverlayComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalHostOverlayComponent.axaml.cs)
+* **Description:** Universal responsive modal backdrop, dialog card chrome (`modal-dialog-card`), backdrop dismissal, and GPU-gated entrance motion shared by all 11 feature modals. `ModalHostOverlayComponent` registers all top-level modals once for both `MainWindow` and `MainView`.
 
-#### Styled Properties:
+#### Styled Properties (`ModalOverlayComponent`):
 * `IsOpen` (`bool`): Controls modal visibility and backdrop.
-* `Title` (`string`, default: `"Dialog"`): Header title text.
-* `Subtitle` (`string?`): Secondary guidance text below the title.
-* `Icon` (`string`, default: `"Important"`): Header `FASymbolIcon` name.
-* `DialogWidth` (`double`, default: `520.0`): Width of the modal card.
-* `CloseCommand` (`ICommand?`): Invoked on backdrop click or close button.
-* `PrimaryButtonText` (`string?`, default: `"OK"`) & `PrimaryCommand` (`ICommand?`).
-* `SecondaryButtonText` (`string?`) & `SecondaryCommand` (`ICommand?`).
-* `CancelButtonText` (`string`, default: `"Cancel"`).
-* `ModalContent` (`object?`): Content slot for custom body controls.
+* `CloseCommand` (`ICommand?`): Invoked when clicking the backdrop (when `CloseOnBackdropClick` is `true`).
+* `CloseOnBackdropClick` (`bool`, default: `true`): Can be bound to busy states (e.g. `{Binding !IsImporting}`).
+* `DialogMaxWidth` (`double`, default: `520.0`) & `DialogMaxHeight` (`double`, default: `Infinity`): Responsive max sizing (never hardcoded fixed `Width`).
+* `DialogMargin` (`Thickness`, default: `14`) & `DialogVerticalAlignment` (`VerticalAlignment`, default: `Center`).
+* `UseSurfaceBackground` (`bool`, default: `false`): Switches dialog card surface to `AppSurfaceBrush`.
+* `ModalContent` (`[Content]` `object?`): Inner modal header/body/footer layout.
 
 #### XAML Usage Example:
 ```xml
-<components:ModalOverlayComponent IsOpen="{Binding IsModalOpen}"
-                                  Title="Custom Configuration"
-                                  Subtitle="Configure your database sync options"
-                                  DialogWidth="480"
-                                  PrimaryButtonText="Apply Changes"
-                                  PrimaryCommand="{Binding SaveSettingsCommand}"
-                                  CloseCommand="{Binding CloseModalCommand}">
-    <StackPanel Spacing="12" Margin="4">
-        <TextBlock Text="Sync Interval (Minutes):" FontWeight="SemiBold"/>
-        <NumericUpDown Value="15" Minimum="1" Maximum="1440"/>
-    </StackPanel>
+<components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                  CloseCommand="{Binding CloseCommand}"
+                                  DialogMaxWidth="520"
+                                  DialogMaxHeight="680"
+                                  DialogMargin="14"
+                                  DialogVerticalAlignment="Center">
+    <Grid RowDefinitions="Auto, *, Auto">
+        <Border Grid.Row="0" Classes="quell-modal-header">...</Border>
+        <StackPanel Grid.Row="1" Margin="20,16">...</StackPanel>
+        <Border Grid.Row="2" Classes="quell-modal-footer">...</Border>
+    </Grid>
 </components:ModalOverlayComponent>
 ```
 
 ---
 
-### 3.7 Feature Modals (`Connect`, `Confirm`, `Export`, `Import`, `EditCell`, `FKInspector`, `Diagram`, `Update`)
+### 3.7 Feature Modals (`Connect`, `Confirm`, `DryRun`, `Export`, `Import`, `EditCell`, `FKInspector`, `Diagram`, `Settings`, `Update`, `UserManagement`)
 
-All feature modals bind `IsOpen`, render with `Classes="modal-backdrop"` + `Classes="modal-dialog-card"` + `GpuModalEntranceBehavior`, and are hosted in `Views/MainWindow.axaml` with `Grid.Row="0" Grid.RowSpan="3"`:
+All feature modals compose inside `ModalOverlayComponent` and are hosted centrally in `ModalHostOverlayComponent` (mounted by both `Views/MainWindow.axaml` and `Views/MainView.axaml`):
 
 | Component | File | DataContext | Purpose / ZIndex |
 | :--- | :--- | :--- | :--- |

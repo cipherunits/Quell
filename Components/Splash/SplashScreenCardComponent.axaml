@@ -9,47 +9,64 @@
               x:DataType="vm:SplashScreenViewModel"
               Focusable="False">
 
-    <!-- Reusable Frameless Splash Screen Card Component (Artwork + Real-time SQLite Loading Indicator) -->
+    <!-- Frameless Splash Screen Card Component (New Beta Artwork + Sleek Loading Strip) -->
     <Border Margin="0"
-            CornerRadius="8"
+            CornerRadius="10"
             BorderThickness="1"
-            BorderBrush="#1E293B"
+            BorderBrush="#243242"
             ClipToBounds="True"
             Focusable="False">
         <Grid>
             <!-- Background Splash Artwork -->
-            <Image Source="avares://Quell/Assets/Images/quell_splash.jpg"
+            <Image x:Name="SplashArtworkImage"
+                   Source="avares://Quell/Assets/Images/quell_splash.jpg"
                    Stretch="UniformToFill"
                    RenderOptions.BitmapInterpolationMode="HighQuality"/>
 
-            <!-- Progress & Status Bottom Bar Overlay -->
+            <!-- Compact Translucent Loading Footer Strip (Preserves Artwork & Brand Copy Above) -->
             <Border VerticalAlignment="Bottom"
-                    Background="#B30B0F14"
-                    Padding="24,14,24,16">
-                <StackPanel Spacing="10">
+                    Padding="20,10,20,10">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                        <GradientStop Color="#000D1117" Offset="0.0"/>
+                        <GradientStop Color="#CC0D1117" Offset="0.38"/>
+                        <GradientStop Color="#EB0B0F14" Offset="1.0"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+                <StackPanel Spacing="6">
                     <Grid ColumnDefinitions="*, Auto">
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-                            <ui:FASymbolIcon Symbol="Sync" FontSize="11" Foreground="#E2E8F0" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7">
+                            <ui:FASymbolIcon Symbol="Sync" FontSize="10" Foreground="#38BDF8" VerticalAlignment="Center"/>
                             <TextBlock Text="{Binding StatusText}"
-                                       FontSize="11"
+                                       FontSize="10.5"
                                        Foreground="#E2E8F0"
                                        FontWeight="Medium"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock Text="·"
+                                       FontSize="10.5"
+                                       Foreground="#64748B"
+                                       VerticalAlignment="Center"
+                                       IsVisible="{Binding SubStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                            <TextBlock Text="{Binding SubStatusText}"
+                                       FontSize="10"
+                                       Foreground="#94A3B8"
+                                       TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
                         <TextBlock Grid.Column="1"
                                    Text="{Binding ProgressValue, StringFormat='{}{0}%'}"
-                                   FontSize="11"
-                                   Foreground="#CBD5E1"
+                                   FontSize="10.5"
+                                   Foreground="#7DD3FC"
                                    FontWeight="SemiBold"
                                    VerticalAlignment="Center"/>
                     </Grid>
 
-                    <ProgressBar Height="4"
-                                 CornerRadius="2"
+                    <ProgressBar Height="3"
+                                 CornerRadius="1.5"
                                  Minimum="0" Maximum="100"
                                  Value="{Binding ProgressValue}"
-                                 Foreground="#E8943A"
-                                 Background="#33FFFFFF"
+                                 Foreground="#38BDF8"
+                                 Background="#29FFFFFF"
                                  HorizontalAlignment="Stretch">
                         <ProgressBar.Transitions>
                             <Transitions>
@@ -57,17 +74,6 @@
                             </Transitions>
                         </ProgressBar.Transitions>
                     </ProgressBar>
-
-                    <Grid ColumnDefinitions="*, Auto" Margin="0,2,0,0">
-                        <TextBlock Grid.Column="0"
-                                   Text="{Binding SubStatusText}"
-                                   FontSize="10"
-                                   Foreground="#94A3B8"/>
-                        <TextBlock Grid.Column="1"
-                                   Text="Click anywhere to skip"
-                                   FontSize="10"
-                                   Foreground="#94A3B8"/>
-                    </Grid>
                 </StackPanel>
             </Border>
         </Grid>

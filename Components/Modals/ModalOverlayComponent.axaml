@@ -1,112 +1,57 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:components="using:Quell.Components"
-             xmlns:i="using:Avalonia.Xaml.Interactivity"
-             xmlns:b="using:Quell.Behaviors"
-             xmlns:ui="using:FluentAvalonia.UI.Controls"
-             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
-             x:Class="Quell.Components.ModalOverlayComponent"
-             IsVisible="{Binding $self.IsOpen}">
+﻿<ContentControl xmlns="https://github.com/avaloniaui"
+                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                xmlns:components="using:Quell.Components"
+                xmlns:i="using:Avalonia.Xaml.Interactivity"
+                xmlns:b="using:Quell.Behaviors"
+                mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+                x:Class="Quell.Components.ModalOverlayComponent"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Stretch">
 
-    <!-- Modern Reusable Modal Backdrop & Dialog Container -->
-    <Grid>
-        <!-- 1. Semi-Transparent Backdrop (Click to Dismiss) -->
-        <Border Classes="modal-backdrop" Cursor="Hand" Focusable="False" FocusAdorner="{x:Null}" Background="{DynamicResource AppModalOverlayBrush}" 
-                PointerPressed="OnBackdropPointerPressed"/>
+    <ContentControl.Styles>
+        <Style Selector="Border.modal-dialog-card.surface-card">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
+        </Style>
+    </ContentControl.Styles>
 
-        <!-- 2. Centered Modal Dialog Card -->
-        <Border Classes="modal-dialog-card"
-                Focusable="False"
-                Width="{Binding $parent[components:ModalOverlayComponent].DialogWidth}"
-                HorizontalAlignment="Center" 
-                VerticalAlignment="Center">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
-            </i:Interaction.Behaviors>
-            
-            <Grid RowDefinitions="Auto, *, Auto">
-                
-                <!-- Modal Header -->
-                <Border Grid.Row="0" Classes="quell-modal-header">
-                    <Grid ColumnDefinitions="Auto, *, Auto">
-                        <!-- Icon -->
-                        <Border Grid.Column="0" 
-                                Background="{DynamicResource AppSurfaceBrush}" 
-                                BorderBrush="{DynamicResource AppBorderBrush}" 
-                                BorderThickness="1" 
-                                CornerRadius="6" 
-                                Width="32" 
-                                Height="32" 
-                                Margin="0,0,10,0"
-                                VerticalAlignment="Center">
-                            <ui:FASymbolIcon Symbol="Important" 
-                                             FontSize="14" 
-                                             Foreground="{DynamicResource AppAccentBrush}" 
-                                             HorizontalAlignment="Center" 
-                                             VerticalAlignment="Center"/>
-                        </Border>
+    <ContentControl.Template>
+        <ControlTemplate TargetType="components:ModalOverlayComponent">
+            <!-- Universal Responsive Modal Backdrop & Dialog Container -->
+            <Grid>
+                <!-- 1. Semi-Transparent Backdrop (Click to Dismiss) -->
+                <Border x:Name="PART_Backdrop"
+                        Classes="modal-backdrop"
+                        Cursor="Hand"
+                        Focusable="False"
+                        FocusAdorner="{x:Null}"
+                        Background="{DynamicResource AppModalOverlayBrush}" />
 
-                        <!-- Title & Subtitle -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding $parent[components:ModalOverlayComponent].Title}" 
-                                       Foreground="{DynamicResource AppTextPrimaryBrush}" 
-                                       FontSize="14" 
-                                       FontWeight="Bold"/>
-                            <TextBlock Text="{Binding $parent[components:ModalOverlayComponent].Subtitle}" 
-                                       Foreground="{DynamicResource AppTextMutedBrush}" 
-                                       FontSize="11" 
-                                       Margin="0,2,0,0" 
-                                       IsVisible="{Binding $parent[components:ModalOverlayComponent].Subtitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                        </StackPanel>
+                <!-- 2. Centered Responsive Modal Dialog Card -->
+                <Border x:Name="PART_DialogCard"
+                        Classes="modal-dialog-card"
+                        Classes.surface-card="{TemplateBinding UseSurfaceBackground}"
+                        Focusable="False"
+                        MaxWidth="{TemplateBinding DialogMaxWidth}"
+                        MaxHeight="{TemplateBinding DialogMaxHeight}"
+                        Margin="{TemplateBinding DialogMargin}"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="{TemplateBinding DialogVerticalAlignment}">
+                    <i:Interaction.Behaviors>
+                        <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
+                    </i:Interaction.Behaviors>
 
-                        <!-- Close Button -->
-                        <Button Grid.Column="2" 
-                                Classes="classic-menu-btn" 
-                                Command="{Binding $parent[components:ModalOverlayComponent].CloseCommand}"
-                                Padding="6,2" 
-                                MinHeight="22" 
-                                ToolTip.Tip="Close">
-                            <ui:FASymbolIcon Symbol="Dismiss" FontSize="10"/>
-                        </Button>
-                    </Grid>
-                </Border>
-
-                <!-- Modal Body (Content Slot) -->
-                <ContentPresenter Grid.Row="1" 
-                                  Content="{Binding $parent[components:ModalOverlayComponent].ModalContent}"
-                                  Margin="16" />
-
-                <!-- Modal Footer Actions -->
-                <Border Grid.Row="2" Classes="quell-modal-footer">
-                    <Grid ColumnDefinitions="Auto, *, Auto">
-                        <!-- Left Action (Optional) -->
-                        <Button Grid.Column="0" 
-                                Classes="classic-tool-btn" 
-                                Content="{Binding $parent[components:ModalOverlayComponent].SecondaryButtonText}" 
-                                Command="{Binding $parent[components:ModalOverlayComponent].SecondaryCommand}"
-                                IsVisible="{Binding $parent[components:ModalOverlayComponent].SecondaryButtonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-
-                        <!-- Right Actions -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                            <Button Classes="classic-tool-btn" 
-                                    Content="{Binding $parent[components:ModalOverlayComponent].CancelButtonText}" 
-                                    Command="{Binding $parent[components:ModalOverlayComponent].CloseCommand}"/>
-
-                            <Button Classes="quell-btn-primary"
-                                    Padding="14,6"
-                                    Content="{Binding $parent[components:ModalOverlayComponent].PrimaryButtonText}" 
-                                    Command="{Binding $parent[components:ModalOverlayComponent].PrimaryCommand}"
-                                    IsVisible="{Binding $parent[components:ModalOverlayComponent].PrimaryButtonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                                <i:Interaction.Behaviors>
-                                    <b:GpuButtonPressBehavior PressScale="0.94" />
-                                </i:Interaction.Behaviors>
-                            </Button>
-                        </StackPanel>
-                    </Grid>
+                    <!-- Modal Inner Content Slot -->
+                    <ContentPresenter x:Name="PART_ContentPresenter"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
                 </Border>
             </Grid>
-        </Border>
-    </Grid>
-</UserControl>
+        </ControlTemplate>
+    </ContentControl.Template>
+</ContentControl>

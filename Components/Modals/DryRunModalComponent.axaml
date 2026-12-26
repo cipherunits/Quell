@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Quell.ViewModels"
+             xmlns:components="using:Quell.Components"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:b="using:Quell.Behaviors"
              xmlns:ic="using:FluentIcons.Avalonia"
@@ -13,23 +14,12 @@
              IsVisible="{Binding IsOpen}">
 
     <!-- Safe & Isolated Blast-Radius Dry Run Pre-Flight Modal -->
-    <Grid>
-        <Border Classes="modal-backdrop"
-                Cursor="Hand"
-                Focusable="False"
-                FocusAdorner="{x:Null}"
-                Background="{DynamicResource AppModalOverlayBrush}"
-                PointerPressed="OnBackdropPointerPressed"/>
-
-        <Border Classes="modal-dialog-card"
-                Focusable="False"
-                Width="560"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220"/>
-            </i:Interaction.Behaviors>
-
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CancelCommand}"
+                                      DialogMaxWidth="560"
+                                      DialogMaxHeight="680"
+                                      DialogMargin="14"
+                                      DialogVerticalAlignment="Center">
             <Grid RowDefinitions="Auto, *, Auto">
 
                 <!-- 1. Header -->
@@ -273,6 +263,5 @@
                     </Grid>
                 </Border>
             </Grid>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>

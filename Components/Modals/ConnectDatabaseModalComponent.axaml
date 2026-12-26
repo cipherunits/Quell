@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Quell.ViewModels"
              xmlns:svc="using:Quell.Services"
+             xmlns:components="using:Quell.Components"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:b="using:Quell.Behaviors"
              xmlns:ic="using:FluentIcons.Avalonia"
@@ -141,26 +142,12 @@
     </UserControl.Styles>
 
     <!-- Dynamic Database Connection Modal Dialog -->
-    <Grid>
-        <!-- Backdrop (Click to dismiss) -->
-        <Border Classes="modal-backdrop"
-                Focusable="False"
-                FocusAdorner="{x:Null}"
-                Background="{DynamicResource AppModalOverlayBrush}"
-                PointerPressed="OnBackdropPointerPressed" />
-
-        <!-- Centered Dialog Card -->
-        <Border Classes="modal-dialog-card"
-                Focusable="False"
-                MaxWidth="580"
-                MaxHeight="700"
-                Margin="12"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Center">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
-            </i:Interaction.Behaviors>
-
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CloseCommand}"
+                                      DialogMaxWidth="580"
+                                      DialogMaxHeight="700"
+                                      DialogMargin="12"
+                                      DialogVerticalAlignment="Center">
             <Grid RowDefinitions="Auto, *, Auto">
 
                 <!-- 1. Unified Modal Header -->
@@ -662,6 +649,5 @@
                 </Border>
 
             </Grid>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>

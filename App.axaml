@@ -28,5 +28,6 @@
         <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
         <materialIcons:MaterialIconStyles />
         <StyleInclude Source="avares://Quell/Resources/ClassicStyles.axaml" />
+        <StyleInclude Source="avares://Quell/Resources/SidebarStyles.axaml" />
     </Application.Styles>
 </Application>

@@ -1,71 +1,60 @@
 ﻿using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Metadata;
+using Avalonia.Layout;
 
 namespace Quell.Components;
 
-public partial class ModalOverlayComponent : UserControl
+/// <summary>
+/// Universal responsive modal backdrop, dialog card chrome, and GPU-gated entrance container
+/// shared by all modal dialogs in Quell. Implemented as a templated <see cref="ContentControl"/>
+/// so child modal markup flows naturally through <see cref="ContentControl.Content"/> with full
+/// logical-tree and DataContext propagation.
+/// </summary>
+public partial class ModalOverlayComponent : ContentControl
 {
     public static readonly StyledProperty<bool> IsOpenProperty =
         AvaloniaProperty.Register<ModalOverlayComponent, bool>(nameof(IsOpen), false);
 
-    public static readonly StyledProperty<string> TitleProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, string>(nameof(Title), "Dialog");
-
-    public static readonly StyledProperty<string?> SubtitleProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, string?>(nameof(Subtitle));
-
-    public static readonly StyledProperty<string> IconProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, string>(nameof(Icon), "Important");
-
     public static readonly StyledProperty<ICommand?> CloseCommandProperty =
         AvaloniaProperty.Register<ModalOverlayComponent, ICommand?>(nameof(CloseCommand));
 
-    public static readonly StyledProperty<string?> PrimaryButtonTextProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, string?>(nameof(PrimaryButtonText), "OK");
+    public static readonly StyledProperty<bool> CloseOnBackdropClickProperty =
+        AvaloniaProperty.Register<ModalOverlayComponent, bool>(nameof(CloseOnBackdropClick), true);
 
-    public static readonly StyledProperty<ICommand?> PrimaryCommandProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, ICommand?>(nameof(PrimaryCommand));
+    public static readonly StyledProperty<double> DialogMaxWidthProperty =
+        AvaloniaProperty.Register<ModalOverlayComponent, double>(nameof(DialogMaxWidth), 520.0);
 
-    public static readonly StyledProperty<string?> SecondaryButtonTextProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, string?>(nameof(SecondaryButtonText));
+    public static readonly StyledProperty<double> DialogMaxHeightProperty =
+        AvaloniaProperty.Register<ModalOverlayComponent, double>(nameof(DialogMaxHeight), double.PositiveInfinity);
 
-    public static readonly StyledProperty<ICommand?> SecondaryCommandProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, ICommand?>(nameof(SecondaryCommand));
+    public static readonly StyledProperty<Thickness> DialogMarginProperty =
+        AvaloniaProperty.Register<ModalOverlayComponent, Thickness>(nameof(DialogMargin), new Thickness(14));
 
-    public static readonly StyledProperty<string> CancelButtonTextProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, string>(nameof(CancelButtonText), "Cancel");
+    public static readonly StyledProperty<VerticalAlignment> DialogVerticalAlignmentProperty =
+        AvaloniaProperty.Register<ModalOverlayComponent, VerticalAlignment>(nameof(DialogVerticalAlignment), VerticalAlignment.Center);
 
-    public static readonly StyledProperty<double> DialogWidthProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, double>(nameof(DialogWidth), 520.0);
+    public static readonly StyledProperty<bool> UseSurfaceBackgroundProperty =
+        AvaloniaProperty.Register<ModalOverlayComponent, bool>(nameof(UseSurfaceBackground), false);
 
-    public static readonly StyledProperty<object?> ModalContentProperty =
-        AvaloniaProperty.Register<ModalOverlayComponent, object?>(nameof(ModalContent));
+    private Border? _backdropPart;
+    private Border? _dialogCardPart;
+    private Avalonia.Controls.Presenters.ContentPresenter? _contentPresenterPart;
+
+    static ModalOverlayComponent()
+    {
+        IsOpenProperty.Changed.AddClassHandler<ModalOverlayComponent>((owner, e) =>
+        {
+            owner.IsVisible = e.GetNewValue<bool>();
+        });
+    }
 
     public bool IsOpen
     {
         get => GetValue(IsOpenProperty);
         set => SetValue(IsOpenProperty, value);
-    }
-
-    public string Title
-    {
-        get => GetValue(TitleProperty);
-        set => SetValue(TitleProperty, value);
-    }
-
-    public string? Subtitle
-    {
-        get => GetValue(SubtitleProperty);
-        set => SetValue(SubtitleProperty, value);
-    }
-
-    public string Icon
-    {
-        get => GetValue(IconProperty);
-        set => SetValue(IconProperty, value);
     }
 
     public ICommand? CloseCommand
@@ -74,61 +63,77 @@ public partial class ModalOverlayComponent : UserControl
         set => SetValue(CloseCommandProperty, value);
     }
 
-    public string? PrimaryButtonText
+    public bool CloseOnBackdropClick
     {
-        get => GetValue(PrimaryButtonTextProperty);
-        set => SetValue(PrimaryButtonTextProperty, value);
+        get => GetValue(CloseOnBackdropClickProperty);
+        set => SetValue(CloseOnBackdropClickProperty, value);
     }
 
-    public ICommand? PrimaryCommand
+    public double DialogMaxWidth
     {
-        get => GetValue(PrimaryCommandProperty);
-        set => SetValue(PrimaryCommandProperty, value);
+        get => GetValue(DialogMaxWidthProperty);
+        set => SetValue(DialogMaxWidthProperty, value);
     }
 
-    public string? SecondaryButtonText
+    public double DialogMaxHeight
     {
-        get => GetValue(SecondaryButtonTextProperty);
-        set => SetValue(SecondaryButtonTextProperty, value);
+        get => GetValue(DialogMaxHeightProperty);
+        set => SetValue(DialogMaxHeightProperty, value);
     }
 
-    public ICommand? SecondaryCommand
+    public Thickness DialogMargin
     {
-        get => GetValue(SecondaryCommandProperty);
-        set => SetValue(SecondaryCommandProperty, value);
+        get => GetValue(DialogMarginProperty);
+        set => SetValue(DialogMarginProperty, value);
     }
 
-    public string CancelButtonText
+    public VerticalAlignment DialogVerticalAlignment
     {
-        get => GetValue(CancelButtonTextProperty);
-        set => SetValue(CancelButtonTextProperty, value);
+        get => GetValue(DialogVerticalAlignmentProperty);
+        set => SetValue(DialogVerticalAlignmentProperty, value);
     }
 
-    public double DialogWidth
+    public bool UseSurfaceBackground
     {
-        get => GetValue(DialogWidthProperty);
-        set => SetValue(DialogWidthProperty, value);
+        get => GetValue(UseSurfaceBackgroundProperty);
+        set => SetValue(UseSurfaceBackgroundProperty, value);
     }
 
-    [Content]
-    public object? ModalContent
-    {
-        get => GetValue(ModalContentProperty);
-        set => SetValue(ModalContentProperty, value);
-    }
-
-    public bool HasSubtitle => !string.IsNullOrWhiteSpace(Subtitle);
-    public bool HasPrimaryButton => !string.IsNullOrWhiteSpace(PrimaryButtonText);
-    public bool HasSecondaryButton => !string.IsNullOrWhiteSpace(SecondaryButtonText);
+    internal Border? DialogCardPart => _dialogCardPart;
+    internal Avalonia.Controls.Presenters.ContentPresenter? ContentPresenterPart => _contentPresenterPart;
 
     public ModalOverlayComponent()
     {
         InitializeComponent();
+        IsVisible = IsOpen;
     }
 
-    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
+    protected override void OnApplyTemplate(TemplateAppliedEventArgs e)
     {
-        // Dismiss dialog on clicking outside if CloseCommand is provided
+        if (_backdropPart != null)
+        {
+            _backdropPart.PointerPressed -= OnBackdropPointerPressed;
+        }
+
+        base.OnApplyTemplate(e);
+
+        _backdropPart = e.NameScope.Find<Border>("PART_Backdrop");
+        _dialogCardPart = e.NameScope.Find<Border>("PART_DialogCard");
+        _contentPresenterPart = e.NameScope.Find<Avalonia.Controls.Presenters.ContentPresenter>("PART_ContentPresenter");
+
+        if (_backdropPart != null)
+        {
+            _backdropPart.PointerPressed += OnBackdropPointerPressed;
+        }
+    }
+
+    public void DismissFromBackdrop()
+    {
+        if (!CloseOnBackdropClick)
+        {
+            return;
+        }
+
         if (CloseCommand != null && CloseCommand.CanExecute(null))
         {
             CloseCommand.Execute(null);
@@ -137,5 +142,10 @@ public partial class ModalOverlayComponent : UserControl
         {
             IsOpen = false;
         }
+    }
+
+    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        DismissFromBackdrop();
     }
 }

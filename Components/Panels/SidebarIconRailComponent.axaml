@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:b="using:Quell.Behaviors"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Quell.Components.SidebarIconRailComponent"
+             x:DataType="vm:SidebarViewModel">
+
+    <!-- Left Vertical Activity Icon Rail (56px) -->
+    <Border Width="56"
+            Background="{DynamicResource AppRailBackgroundBrush}"
+            BorderBrush="{DynamicResource AppSidebarBorderBrush}"
+            BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto, *, Auto">
+            <!-- Top Navigation Icons -->
+            <StackPanel Grid.Row="0" Spacing="4" Margin="0,10,0,0" HorizontalAlignment="Center">
+                <!-- Explorer (Database + Tables/Views/Procs) -->
+                <Button Classes="dock-rail-btn"
+                        Classes.active="{Binding IsExplorerTabActive}"
+                        Command="{Binding ToggleExplorerTabCommand}"
+                        ToolTip.Tip="Explorer — Tables, Views &amp; Procs">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+
+                <!-- Saved Queries -->
+                <Button Classes="dock-rail-btn"
+                        Classes.active="{Binding IsSavedQueriesTabActive}"
+                        Command="{Binding ToggleSavedQueriesTabCommand}"
+                        ToolTip.Tip="Saved Queries &amp; Folders">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="BookmarkOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+
+                <!-- History -->
+                <Button Classes="dock-rail-btn"
+                        Classes.active="{Binding IsHistoryTabActive}"
+                        Command="{Binding ToggleHistoryTabCommand}"
+                        ToolTip.Tip="Query History">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="History" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+
+                <!-- Connections / Databases -->
+                <Button Classes="dock-rail-btn"
+                        Classes.active="{Binding IsDatabasesTabActive}"
+                        Command="{Binding ToggleDatabasesTabCommand}"
+                        ToolTip.Tip="Saved Connections &amp; Servers">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="PowerPlugOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+
+                <!-- Schema Diagram -->
+                <Button Classes="dock-rail-btn"
+                        Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).OpenDiagramModalCommand}"
+                        ToolTip.Tip="Schema Diagram (ER Relations)">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="SitemapOutline" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+            </StackPanel>
+
+            <!-- Bottom Utilities -->
+            <StackPanel Grid.Row="2" Spacing="4" Margin="0,0,0,10" HorizontalAlignment="Center">
+                <!-- Connected Status Dot Pill -->
+                <Button Classes="dock-rail-btn"
+                        IsVisible="{Binding IsConnected}"
+                        Command="{Binding ToggleExplorerTabCommand}"
+                        ToolTip.Tip="{Binding DatabaseName, StringFormat='Connected: {0}'}">
+                    <Grid Width="34" Height="34">
+                        <Border Background="{DynamicResource AppChipActiveBackgroundBrush}" CornerRadius="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                            <materialIcons:MaterialIcon Kind="ServerOutline" Width="16" Height="16" Foreground="{DynamicResource AppChipActiveForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <Border Width="8" Height="8" CornerRadius="4" Background="#3DD68C" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,1">
+                            <i:Interaction.Behaviors>
+                                <b:GpuPulseAttentionBehavior MinOpacity="0.45" CycleDurationMs="2000" />
+                            </i:Interaction.Behaviors>
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <!-- Quick Connect -->
+                <Button Classes="dock-rail-btn"
+                        Command="{Binding OpenConnectDialogCommand}"
+                        ToolTip.Tip="New Connection…">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="Plus" Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+
+                <!-- Integrated Terminal -->
+                <Button Classes="dock-rail-btn"
+                        Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ToggleTerminalCommand}"
+                        ToolTip.Tip="Integrated Terminal (Ctrl+`)">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="ConsoleLine" Width="19" Height="19" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+
+                <!-- Pin / Keep Open Toggle -->
+                <Button Classes="dock-rail-btn"
+                        Classes.pinned="{Binding IsPinned}"
+                        Command="{Binding TogglePinCommand}"
+                        ToolTip.Tip="{Binding PinTooltipText}">
+                    <i:Interaction.Behaviors>
+                        <b:GpuButtonPressBehavior PressScale="0.92" />
+                    </i:Interaction.Behaviors>
+                    <materialIcons:MaterialIcon Kind="PinOutline" Width="17" Height="17" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

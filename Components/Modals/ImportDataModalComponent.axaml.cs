@@ -139,14 +139,6 @@ public partial class ImportDataModalComponent : UserControl
         MappingSurface?.InvalidateVisual();
     }
 
-    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (_viewModel != null && !_viewModel.IsImporting)
-        {
-            _viewModel.CloseCommand.Execute(null);
-        }
-    }
-
     #region Canvas Pan & Zoom Handlers
 
     private void OnCanvasPointerPressed(object? sender, PointerPressedEventArgs e)

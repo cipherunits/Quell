@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Quell.ViewModels"
+             xmlns:components="using:Quell.Components"
              xmlns:i="using:Avalonia.Xaml.Interactivity"
              xmlns:b="using:Quell.Behaviors"
              xmlns:ic="using:FluentIcons.Avalonia"
@@ -13,22 +14,12 @@
              IsVisible="{Binding IsOpen}">
 
     <!-- Reusable Data Export Modal Dialog -->
-    <Grid>
-        <!-- Backdrop (Click to dismiss) -->
-        <Border Classes="modal-backdrop" Cursor="Hand" Focusable="False" FocusAdorner="{x:Null}" Background="{DynamicResource AppModalOverlayBrush}" PointerPressed="OnBackdropPointerPressed" />
-
-        <!-- Centered Dialog Window Card -->
-        <Border Classes="modal-dialog-card"
-                Focusable="False"
-                MaxWidth="480"
-                MaxHeight="680"
-                Margin="14"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Center">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.93" DurationMs="220" />
-            </i:Interaction.Behaviors>
-            
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CloseCommand}"
+                                      DialogMaxWidth="480"
+                                      DialogMaxHeight="680"
+                                      DialogMargin="14"
+                                      DialogVerticalAlignment="Center">
             <Grid RowDefinitions="Auto, *, Auto">
                 
                 <!-- 1. Header -->
@@ -138,6 +129,5 @@
                     </StackPanel>
                 </Border>
             </Grid>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>
