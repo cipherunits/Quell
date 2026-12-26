@@ -1,0 +1,250 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia">
+
+    <!-- Left Activity Icon Rail Button (.ibtn in 01/04 design) -->
+    <Style Selector="Button.dock-rail-btn">
+        <Setter Property="Width" Value="40"/>
+        <Setter Property="Height" Value="40"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0,2"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Center"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn.active">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn.active /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn.pinned">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn.pinned /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn:pointerover materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.dock-rail-btn.active materialIcons|MaterialIcon, Button.dock-rail-btn.pinned materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+    </Style>
+
+    <!-- Panel Header & Row Compact Icon Button (.ib in 04 design) -->
+    <Style Selector="Button.panel-icon-btn">
+        <Setter Property="Width" Value="28"/>
+        <Setter Property="Height" Value="28"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="7"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn.pinned">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn.close-btn:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource AppDangerForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn:pointerover materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn.pinned materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Button.panel-icon-btn.close-btn:pointerover materialIcons|MaterialIcon">
+        <Setter Property="Foreground" Value="{DynamicResource AppDangerForegroundBrush}"/>
+    </Style>
+
+    <!-- Compact Inline Row Action Button (.ib 22x22 in Saved Queries) -->
+    <Style Selector="Button.row-inline-btn">
+        <Setter Property="Width" Value="22"/>
+        <Setter Property="Height" Value="22"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTableActiveForegroundBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.row-inline-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+    </Style>
+
+    <!-- Filter Chip Pill Buttons -->
+    <Style Selector="Button.sidebar-chip-btn">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="9,3"/>
+        <Setter Property="MinHeight" Value="23"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.sidebar-chip-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.sidebar-chip-btn:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.sidebar-chip-btn.active">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Button.sidebar-chip-btn.active /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+    </Style>
+
+    <Style Selector="ToggleButton.sidebar-chip-toggle">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="8,3"/>
+        <Setter Property="MinHeight" Value="23"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="ToggleButton.sidebar-chip-toggle:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="ToggleButton.sidebar-chip-toggle:checked">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+    </Style>
+
+    <!-- Tree / Row Items (.tr and .tree in 04/01 design) -->
+    <Style Selector="Border.sidebar-row-item">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item:not(.active):pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item.active">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item.active TextBlock.row-title">
+        <Setter Property="Foreground" Value="{DynamicResource AppTableActiveForegroundBrush}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item:not(.active) TextBlock.row-title">
+        <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item.active TextBlock.row-count">
+        <Setter Property="Foreground" Value="{DynamicResource AppChipActiveForegroundBrush}"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item:not(.active) TextBlock.row-count">
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+    </Style>
+    <Style Selector="Border.sidebar-row-item.drag-over">
+        <Setter Property="Background" Value="{DynamicResource AppChipActiveBackgroundBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <!-- History Entry Card (.hi in 04 design) -->
+    <Style Selector="Border.history-card">
+        <Setter Property="Padding" Value="12,10"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Border.history-card:not(.active):pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+    </Style>
+    <Style Selector="Border.history-card.active">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+    </Style>
+
+    <!-- History Action Buttons -->
+    <Style Selector="Button.history-pri-btn">
+        <Setter Property="Height" Value="25"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Background" Value="{DynamicResource AppAccentBrush}"/>
+        <Setter Property="Foreground" Value="White"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.history-pri-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppAccentHoverBrush}"/>
+    </Style>
+    <Style Selector="Button.history-ghost-btn">
+        <Setter Property="Height" Value="25"/>
+        <Setter Property="Padding" Value="10,0"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Background" Value="{DynamicResource AppButtonBackgroundBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppButtonForegroundBrush}"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.history-ghost-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+    </Style>
+
+    <!-- Group Labels (.grp in 04 design) -->
+    <Style Selector="TextBlock.sidebar-group-label">
+        <Setter Property="FontSize" Value="10.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="LetterSpacing" Value="1"/>
+        <Setter Property="Foreground" Value="{DynamicResource AppTextMutedBrush}"/>
+        <Setter Property="Margin" Value="14,10,14,4"/>
+    </Style>
+
+    <!-- Saved Connection Card Hover -->
+    <Style Selector="Border.saved-connection-item:pointerover">
+        <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+    </Style>
+</Styles>

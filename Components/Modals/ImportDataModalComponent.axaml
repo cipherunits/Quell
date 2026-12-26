@@ -38,27 +38,13 @@
     </UserControl.Styles>
 
     <!-- Reusable Visual Excel / CSV Data Import Modal Dialog -->
-    <Grid>
-        <!-- Backdrop (Click to dismiss) -->
-        <Border Classes="modal-backdrop" 
-                Cursor="Hand" 
-                Focusable="False" 
-                FocusAdorner="{x:Null}" 
-                Background="{DynamicResource AppModalOverlayBrush}" 
-                PointerPressed="OnBackdropPointerPressed" />
-
-        <!-- Centered Dialog Window Card -->
-        <Border Classes="modal-dialog-card"
-                Focusable="False"
-                MaxWidth="1050"
-                MaxHeight="740"
-                Margin="12"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Stretch">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
-            </i:Interaction.Behaviors>
-            
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CloseCommand}"
+                                      CloseOnBackdropClick="{Binding !IsImporting}"
+                                      DialogMaxWidth="1050"
+                                      DialogMaxHeight="740"
+                                      DialogMargin="12"
+                                      DialogVerticalAlignment="Stretch">
             <Grid RowDefinitions="Auto, Auto, *, Auto">
                 
                 <!-- 1. Header -->
@@ -978,6 +964,5 @@
                     </Grid>
                 </Border>
             </Grid>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>

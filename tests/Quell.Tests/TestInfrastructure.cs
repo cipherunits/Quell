@@ -2,8 +2,30 @@ using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Quell.Services;
 using Xunit;
+using Xunit.Abstractions;
+using Xunit.Sdk;
+
+[assembly: TestFramework("Quell.Tests.QuellTestFramework", "Quell.Tests")]
 
 namespace Quell.Tests;
+
+/// <summary>
+/// Initializes Avalonia's single STA UI dispatcher thread cleanly at xUnit framework startup
+/// (outside CLR ModuleInitializer loader lock) and shuts it down cleanly on test runner exit.
+/// </summary>
+public sealed class QuellTestFramework : XunitTestFramework
+{
+    public QuellTestFramework(IMessageSink messageSink) : base(messageSink)
+    {
+        Components.AvaloniaUiTestHost.EnsureInitialized();
+    }
+
+    public new void Dispose()
+    {
+        Components.AvaloniaUiTestHost.Shutdown();
+        base.Dispose();
+    }
+}
 
 [CollectionDefinition("GlobalState", DisableParallelization = true)]
 public sealed class GlobalStateCollectionDefinition

@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             x:Class="Quell.Components.UserSqlPreviewTabComponent"
+             x:DataType="vm:UserManagementModalViewModel">
+
+    <!-- TAB 3: LIVE SQL PREVIEW & EXISTING GRANTS -->
+    <StackPanel Spacing="12">
+        <Border Classes="quell-card" Padding="14,12">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="GENERATED SQL SCRIPT"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               LetterSpacing="0.6"
+                               Foreground="{DynamicResource AppTextMutedBrush}"
+                               VerticalAlignment="Center"/>
+                    <Button Grid.Column="1"
+                            Classes="classic-tool-btn"
+                            Command="{Binding CopySqlCommand}"
+                            Content="Copy SQL"/>
+                </Grid>
+                <TextBox Text="{Binding GeneratedSqlPreview}"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                         FontSize="11.5"
+                         MinHeight="200"
+                         MaxHeight="300"
+                         Background="{DynamicResource AppInputBackgroundBrush}"
+                         Foreground="{DynamicResource AppTextPrimaryBrush}"
+                         BorderBrush="{DynamicResource AppBorderBrush}"
+                         BorderThickness="1"
+                         CornerRadius="8"
+                         Padding="10"/>
+            </StackPanel>
+        </Border>
+
+        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding HasExistingGrantsSummary}">
+            <StackPanel Spacing="6">
+                <TextBlock Text="CURRENTLY DETECTED GRANTS"
+                           FontSize="10.5"
+                           FontWeight="Bold"
+                           LetterSpacing="0.6"
+                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+                <TextBox Text="{Binding ExistingGrantsSummary}"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                         FontSize="11"
+                         MaxHeight="130"
+                         Background="{DynamicResource AppInputBackgroundBrush}"
+                         Foreground="{DynamicResource AppTextSecondaryBrush}"
+                         BorderBrush="{DynamicResource AppBorderBrush}"
+                         BorderThickness="1"
+                         CornerRadius="8"
+                         Padding="8"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

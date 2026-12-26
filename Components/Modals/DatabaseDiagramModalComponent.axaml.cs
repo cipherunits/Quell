@@ -136,14 +136,6 @@ public partial class DatabaseDiagramModalComponent : UserControl
         _canvasTranslate.Y = _viewModel.PanY;
     }
 
-    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (_viewModel != null)
-        {
-            _viewModel.Close();
-        }
-    }
-
     #region Canvas Pan & Zoom
 
     private void OnCanvasPointerPressed(object? sender, PointerPressedEventArgs e)

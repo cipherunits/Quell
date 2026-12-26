@@ -56,12 +56,4 @@ public partial class SettingsModalComponent : UserControl
             Grid.SetRowSpan(SettingsContentScroll, 2);
         }
     }
-
-    private void OnBackdropPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (DataContext is SettingsModalViewModel vm)
-        {
-            vm.Close();
-        }
-    }
 }

@@ -1,0 +1,156 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             x:Class="Quell.Components.UserPermissionsTabComponent"
+             x:DataType="vm:UserManagementModalViewModel">
+
+    <!-- TAB 2: GRANULAR PRIVILEGES, ENGINE ROLES & PER-TABLE SCOPE -->
+    <StackPanel Spacing="12">
+
+        <!-- Scope Switcher -->
+        <Border Classes="quell-card" Padding="14,12">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*, Auto">
+                    <TextBlock Grid.Column="0"
+                               Text="PERMISSION SCOPE"
+                               FontSize="10.5"
+                               FontWeight="Bold"
+                               LetterSpacing="0.6"
+                               Foreground="{DynamicResource AppTextMutedBrush}"
+                               VerticalAlignment="Center"/>
+                    <Border Grid.Column="1" Classes="quell-segmented-track">
+                        <UniformGrid Rows="1" Columns="2">
+                            <Button Classes="quell-segmented-tab"
+                                    Classes.active="{Binding IsEntireDatabaseScope}"
+                                    Command="{Binding SelectScopeModeCommand}"
+                                    CommandParameter="EntireDatabase">
+                                <TextBlock Classes="seg-label" Text="Entire Database"/>
+                            </Button>
+                            <Button Classes="quell-segmented-tab"
+                                    Classes.active="{Binding IsSpecificTablesScope}"
+                                    Command="{Binding SelectScopeModeCommand}"
+                                    CommandParameter="SpecificTables">
+                                <TextBlock Classes="seg-label" Text="Specific Tables"/>
+                            </Button>
+                        </UniformGrid>
+                    </Border>
+                </Grid>
+
+                <StackPanel Spacing="4">
+                    <CheckBox IsChecked="{Binding IncludeDefaultPrivileges, Mode=TwoWay}"
+                              Content="Apply ALTER DEFAULT PRIVILEGES to future tables in PostgreSQL"
+                              FontSize="11.5"
+                              Foreground="{DynamicResource AppTextSecondaryBrush}"
+                              IsVisible="{Binding IsPostgres}"/>
+                    <CheckBox IsChecked="{Binding WithGrantOption, Mode=TwoWay}"
+                              Content="Allow user to grant these privileges to others (WITH GRANT OPTION)"
+                              FontSize="11.5"
+                              Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <CheckBox IsChecked="{Binding ReplaceExistingPermissions, Mode=TwoWay}"
+                              Content="Revoke previously granted privileges/roles before applying (Edit Mode)"
+                              FontSize="11.5"
+                              Foreground="{DynamicResource AppTextSecondaryBrush}"
+                              IsVisible="{Binding IsEditMode}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Entire Database Granular Privileges -->
+        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding IsEntireDatabaseScope}">
+            <StackPanel Spacing="10">
+                <TextBlock Text="STATEMENT &amp; OBJECT PRIVILEGES"
+                           FontSize="10.5"
+                           FontWeight="Bold"
+                           LetterSpacing="0.6"
+                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+                <WrapPanel Orientation="Horizontal">
+                    <CheckBox IsChecked="{Binding AllowSelect, Mode=TwoWay}" Content="SELECT" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowInsert, Mode=TwoWay}" Content="INSERT" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowUpdate, Mode=TwoWay}" Content="UPDATE" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowDelete, Mode=TwoWay}" Content="DELETE" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowExecute, Mode=TwoWay}" Content="EXECUTE" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowCreate, Mode=TwoWay}" Content="CREATE" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowAlter, Mode=TwoWay}" Content="ALTER" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowDrop, Mode=TwoWay}" Content="DROP" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowIndex, Mode=TwoWay}" Content="INDEX" Margin="0,0,14,6" FontSize="12"/>
+                    <CheckBox IsChecked="{Binding AllowReferences, Mode=TwoWay}" Content="REFERENCES" Margin="0,0,14,6" FontSize="12"/>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Engine Roles & Attributes (MSSQL / PostgreSQL) -->
+        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding EngineRoleOptions.Count}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="ENGINE ROLES &amp; ATTRIBUTES"
+                           FontSize="10.5"
+                           FontWeight="Bold"
+                           LetterSpacing="0.6"
+                           Foreground="{DynamicResource AppTextMutedBrush}"/>
+                <ItemsControl ItemsSource="{Binding EngineRoleOptions}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SelectableEngineRoleOption">
+                            <Grid ColumnDefinitions="Auto, *" Margin="0,2">
+                                <CheckBox Grid.Column="0"
+                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          Content="{Binding Name}"
+                                          FontSize="12"
+                                          FontWeight="SemiBold"
+                                          MinWidth="150"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Description}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Specific Tables Matrix -->
+        <Border Classes="quell-card" Padding="14,12" IsVisible="{Binding IsSpecificTablesScope}">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*, Auto, Auto" ColumnSpacing="6">
+                    <Border Grid.Column="0" Classes="quell-input-box" Height="30">
+                        <TextBox Text="{Binding TableFilterText, Mode=TwoWay}"
+                                 PlaceholderText="Filter tables…"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 FontSize="11.5"
+                                 MinHeight="22"
+                                 VerticalAlignment="Center"/>
+                    </Border>
+                    <Button Grid.Column="1" Classes="classic-tool-btn" Command="{Binding SetAllTablesReadOnlyCommand}" Content="All Read-Only"/>
+                    <Button Grid.Column="2" Classes="classic-tool-btn" Command="{Binding ClearAllTablePrivilegesCommand}" Content="Clear"/>
+                </Grid>
+
+                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding FilteredTablePrivileges}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TablePrivilegeItemViewModel">
+                                <Border BorderBrush="{DynamicResource AppBorderLightBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="2,4">
+                                    <Grid ColumnDefinitions="*, Auto, Auto, Auto, Auto" ColumnSpacing="10">
+                                        <TextBlock Grid.Column="0"
+                                                   Text="{Binding TableName}"
+                                                   FontSize="11.5"
+                                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <CheckBox Grid.Column="1" IsChecked="{Binding Select, Mode=TwoWay}" Content="SEL" FontSize="11"/>
+                                        <CheckBox Grid.Column="2" IsChecked="{Binding Insert, Mode=TwoWay}" Content="INS" FontSize="11"/>
+                                        <CheckBox Grid.Column="3" IsChecked="{Binding Update, Mode=TwoWay}" Content="UPD" FontSize="11"/>
+                                        <CheckBox Grid.Column="4" IsChecked="{Binding Delete, Mode=TwoWay}" Content="DEL" FontSize="11"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

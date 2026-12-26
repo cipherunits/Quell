@@ -78,26 +78,12 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid>
-        <!-- Backdrop (Click to dismiss) -->
-        <Border Classes="modal-backdrop"
-                Focusable="False"
-                FocusAdorner="{x:Null}"
-                Background="{DynamicResource AppModalOverlayBrush}"
-                PointerPressed="OnBackdropPointerPressed" />
-
-        <!-- Centered Dialog Card -->
-        <Border Classes="modal-dialog-card"
-                Focusable="False"
-                MaxWidth="1120"
-                MaxHeight="720"
-                Margin="12"
-                HorizontalAlignment="Stretch"
-                VerticalAlignment="Stretch">
-            <i:Interaction.Behaviors>
-                <b:GpuModalEntranceBehavior StartScale="0.94" DurationMs="220" />
-            </i:Interaction.Behaviors>
-
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CloseCommand}"
+                                      DialogMaxWidth="1120"
+                                      DialogMaxHeight="720"
+                                      DialogMargin="12"
+                                      DialogVerticalAlignment="Stretch">
             <Grid RowDefinitions="Auto, Auto, *, Auto">
 
                 <!-- 1. Unified Modal Header -->
@@ -848,6 +834,5 @@
                     </Grid>
                 </Border>
             </Grid>
-        </Border>
-    </Grid>
+    </components:ModalOverlayComponent>
 </UserControl>

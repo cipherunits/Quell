@@ -1,0 +1,249 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Quell.Components.NavbarDatabaseSwitcherComponent"
+             x:DataType="vm:NavbarViewModel">
+
+    <UserControl.Styles>
+        <!-- Database Switcher Styles (Panel D from 04 design) -->
+        <Style Selector="Button.db-switcher-btn">
+            <Setter Property="Background" Value="{DynamicResource AppSurfaceBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="7"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="Padding" Value="9,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        </Style>
+        <Style Selector="Button.db-switcher-btn:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+        <Style Selector="Button.db-switcher-btn:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppToolHoverBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+        </Style>
+
+        <Style Selector="Button.switcher-menu-item">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+        <Style Selector="Button.switcher-menu-item:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource AppTextPrimaryBrush}"/>
+        </Style>
+        <Style Selector="Button.switcher-menu-item:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AppSidebarHoverBrush}"/>
+        </Style>
+        <Style Selector="Button.switcher-menu-item.active">
+            <Setter Property="Background" Value="#4F6FFF"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+        </Style>
+        <Style Selector="Button.switcher-menu-item.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4F6FFF"/>
+        </Style>
+    </UserControl.Styles>
+
+    <!-- Database Switcher Pill & Flyout (Panel D) -->
+    <Button x:Name="DatabaseSwitcherButton"
+            Classes="db-switcher-btn"
+            VerticalAlignment="Center"
+            ToolTip.Tip="Switch active database or connection">
+        <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedLeft"
+                    Opened="OnDatabaseSwitcherFlyoutOpened">
+                <Border x:Name="DatabaseSwitcherFlyoutPanel"
+                        x:DataType="vm:MainViewModel"
+                        Width="288"
+                        Background="{DynamicResource AppMenuBackgroundBrush}"
+                        BorderBrush="{DynamicResource AppMenuBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="12"
+                        Padding="8">
+                    <StackPanel Spacing="2">
+                        <!-- Find database search input -->
+                        <Border Height="32"
+                                Background="{DynamicResource AppWorkspaceBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="8,0"
+                                Margin="0,0,0,6">
+                            <Grid ColumnDefinitions="Auto, *">
+                                <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="13" Height="13" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding SwitcherSearchFilter, Mode=TwoWay}"
+                                         PlaceholderText="Find database…"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="0"
+                                         FontSize="12"
+                                         VerticalAlignment="Center"
+                                         MinHeight="24"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Databases on active server -->
+                        <TextBlock Text="{Binding ActiveServerGroupTitle}"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   LetterSpacing="1"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                   Padding="8,4,8,4"
+                                   IsVisible="{Binding FilteredServerDatabases.Count}"/>
+
+                        <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding FilteredServerDatabases}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Classes="switcher-menu-item"
+                                                Classes.active="{Binding IsCurrent}"
+                                                Click="OnSwitcherItemClicked"
+                                                Command="{Binding #DatabaseSwitcherFlyoutPanel.((vm:MainViewModel)DataContext).SwitchDatabaseOnActiveServerCommand}"
+                                                CommandParameter="{Binding Name}">
+                                            <Grid ColumnDefinitions="*, Auto">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding Name}"
+                                                           FontSize="12.5"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <materialIcons:MaterialIcon Grid.Column="1"
+                                                               Kind="Check"
+                                                               Width="13" Height="13"
+                                                               IsVisible="{Binding IsCurrent}"
+                                                               VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Border Height="1" Background="{DynamicResource AppBorderBrush}" Margin="4,5"
+                                IsVisible="{Binding FilteredServerDatabases.Count}"/>
+
+                        <!-- Other saved connections -->
+                        <TextBlock Text="OTHER CONNECTIONS"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   LetterSpacing="1"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                   Padding="8,4,8,4"
+                                   IsVisible="{Binding FilteredOtherConnections.Count}"/>
+
+                        <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding FilteredOtherConnections}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Classes="switcher-menu-item"
+                                                Click="OnSwitcherItemClicked"
+                                                Command="{Binding #DatabaseSwitcherFlyoutPanel.((vm:MainViewModel)DataContext).SelectTargetFromSwitcherCommand}"
+                                                CommandParameter="{Binding}">
+                                            <Grid ColumnDefinitions="*, Auto">
+                                                <TextBlock Grid.Column="0"
+                                                           Text="{Binding FullDisplayName}"
+                                                           FontSize="12.5"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="{Binding ServerSummary}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="8,0,0,0"/>
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+
+                        <Border Height="1" Background="{DynamicResource AppBorderBrush}" Margin="4,5"
+                                IsVisible="{Binding FilteredOtherConnections.Count}"/>
+
+                        <!-- Footer actions -->
+                        <Button Classes="switcher-menu-item"
+                                Click="OnSwitcherItemClicked"
+                                Command="{Binding OpenUserManagementModalCommand}">
+                            <TextBlock Text="Users &amp; permissions…"
+                                       Foreground="{DynamicResource AppAccentBrush}"
+                                       FontSize="12.5"
+                                       VerticalAlignment="Center"/>
+                        </Button>
+                        <Button Classes="switcher-menu-item"
+                                Click="OnSwitcherItemClicked"
+                                Command="{Binding ManageConnectionsCommand}">
+                            <TextBlock Text="Manage connections…"
+                                       Foreground="{DynamicResource AppAccentBrush}"
+                                       FontSize="12.5"
+                                       VerticalAlignment="Center"/>
+                        </Button>
+                        <Button Classes="switcher-menu-item"
+                                Click="OnSwitcherItemClicked"
+                                Command="{Binding ConnectModal.OpenCommand}">
+                            <Grid ColumnDefinitions="*, Auto">
+                                <TextBlock Grid.Column="0"
+                                           Text="New connection"
+                                           Foreground="{DynamicResource AppAccentBrush}"
+                                           FontSize="12.5"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="Ctrl O"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </Flyout>
+        </Button.Flyout>
+        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+            <Ellipse Width="7" Height="7"
+                     Fill="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetStatusDotColor}"
+                     VerticalAlignment="Center"/>
+            <TextBlock Classes="db-active-target-name"
+                       Text="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetName}"
+                       FontSize="12"
+                       FontWeight="Medium"
+                       Foreground="{DynamicResource AppTextPrimaryBrush}"
+                       VerticalAlignment="Center"
+                       MaxWidth="160"
+                       TextTrimming="CharacterEllipsis"/>
+            <TextBlock Classes="db-server-summary"
+                       Text="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetServerSummary}"
+                       FontSize="11"
+                       Foreground="{DynamicResource AppTextMutedBrush}"
+                       VerticalAlignment="Center"
+                       MaxWidth="140"
+                       TextTrimming="CharacterEllipsis"/>
+            <Border Classes="db-dialect-badge"
+                    Background="{DynamicResource AppChipActiveBackgroundBrush}"
+                    CornerRadius="4"
+                    Padding="5,1"
+                    VerticalAlignment="Center"
+                    IsVisible="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).HasActiveTargetDialect}">
+                <TextBlock Text="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).ActiveTargetDialect}"
+                           FontSize="9.5"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource AppChipActiveForegroundBrush}"
+                           VerticalAlignment="Center"/>
+            </Border>
+            <materialIcons:MaterialIcon Kind="ChevronDown"
+                                      Width="12" Height="12"
+                                      Foreground="{DynamicResource AppTextMutedBrush}"
+                                      VerticalAlignment="Center"/>
+        </StackPanel>
+    </Button>
+</UserControl>

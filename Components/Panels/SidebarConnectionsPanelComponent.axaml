@@ -1,0 +1,119 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:svc="using:Quell.Services"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Quell.Components.SidebarConnectionsPanelComponent"
+             x:DataType="vm:SidebarViewModel">
+
+    <!-- PANEL D: DATABASES / SAVED CONNECTIONS -->
+    <Grid RowDefinitions="Auto, *">
+        <Border Grid.Row="0" Padding="12,4,12,10" BorderBrush="{DynamicResource AppSidebarBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*, Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding SavedConnections.Count, StringFormat='{}{0} saved connection(s)'}"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource AppTextMutedBrush}"
+                           VerticalAlignment="Center"/>
+                <Button Grid.Column="1" Classes="history-pri-btn" Command="{Binding OpenConnectDialogCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <materialIcons:MaterialIcon Kind="Plus" Width="12" Height="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="New" FontSize="11.5" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="10,8">
+            <StackPanel Spacing="4">
+                <ItemsControl ItemsSource="{Binding SavedConnections}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:ConnectionRecord">
+                            <Border Classes="saved-connection-item"
+                                    Cursor="Hand"
+                                    Background="{DynamicResource AppWorkspaceBrush}"
+                                    BorderBrush="{DynamicResource AppBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,8"
+                                    Margin="0,2"
+                                    HorizontalAlignment="Stretch"
+                                    DoubleTapped="OnSavedConnectionDoubleTapped">
+                                <Border.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Connect"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).ActivateConnectionCommand}"
+                                                  CommandParameter="{Binding}"
+                                                  IsVisible="{Binding !IsActive}">
+                                            <MenuItem.Icon>
+                                                <ui:FASymbolIcon Symbol="Play" FontSize="11" Foreground="{DynamicResource AppAccentBrush}"/>
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <MenuItem Header="Disconnect"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DisconnectSavedConnectionCommand}"
+                                                  CommandParameter="{Binding}"
+                                                  IsVisible="{Binding IsActive}">
+                                            <MenuItem.Icon>
+                                                <ui:FASymbolIcon Symbol="Dismiss" FontSize="11" Foreground="#F2677A"/>
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                        <Separator/>
+                                        <MenuItem Header="Edit Connection…"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).EditSavedConnectionCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Users &amp; Permissions…"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).ManageSavedConnectionUsersCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Open in Terminal (CLI)"
+                                                  Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).LaunchCliInTerminalCommand}"/>
+                                        <Separator/>
+                                        <MenuItem Header="Delete Connection"
+                                                  Command="{Binding $parent[UserControl].((vm:SidebarViewModel)DataContext).DisconnectAndRemoveConnectionCommand}"
+                                                  CommandParameter="{Binding}"/>
+                                    </ContextMenu>
+                                </Border.ContextMenu>
+
+                                <Grid ColumnDefinitions="Auto, *">
+                                    <Border Grid.Column="0"
+                                            Width="28" Height="28"
+                                            CornerRadius="7"
+                                            Background="{Binding BadgeColor}"
+                                            VerticalAlignment="Center"
+                                            Margin="0,0,10,0">
+                                        <materialIcons:MaterialIcon Kind="DatabaseOutline" Width="15" Height="15" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DisplayTitle}"
+                                                       FontSize="12.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <Border Width="6" Height="6"
+                                                    CornerRadius="3"
+                                                    Background="{Binding StatusBadgeColor}"
+                                                    VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding DatabaseType}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="No saved connections yet"
+                           FontSize="12"
+                           Foreground="{DynamicResource AppTextMutedBrush}"
+                           HorizontalAlignment="Center"
+                           Margin="0,24"
+                           IsVisible="{Binding !SavedConnections.Count}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -1,0 +1,285 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             x:Class="Quell.Components.SidebarExplorerPanelComponent"
+             x:DataType="vm:SidebarViewModel">
+
+    <!-- PANEL A: EXPLORER (Connections, Folders, Tables, Views, Procs & Metadata) -->
+    <Grid RowDefinitions="Auto, Auto, *">
+        <!-- Search Bar (.srch -> quell-input-box) -->
+        <Border Grid.Row="0"
+                Classes="quell-input-box"
+                Margin="12,0,12,8">
+            <Grid ColumnDefinitions="Auto, *, Auto">
+                <materialIcons:MaterialIcon Grid.Column="0" Kind="Magnify" Width="14" Height="14" Foreground="{DynamicResource AppTextMutedBrush}" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1"
+                         Text="{Binding TableSearchFilter, Mode=TwoWay}"
+                         PlaceholderText="{Binding SearchPlaceholderText}"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         Padding="0"
+                         FontSize="12.5"
+                         VerticalAlignment="Center"
+                         MinHeight="24"/>
+                <Button Grid.Column="2"
+                        Classes="row-inline-btn"
+                        Command="{Binding ClearSearchFilterCommand}"
+                        IsVisible="{Binding HasSearchFilter}"
+                        ToolTip.Tip="Clear filter">
+                    <materialIcons:MaterialIcon Kind="Close" Width="11" Height="11" Foreground="{DynamicResource AppTextMutedBrush}"/>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Tables Header & Inline New Folder Form -->
+        <StackPanel Grid.Row="1" Spacing="6" Margin="12,0,12,8">
+            <Grid ColumnDefinitions="Auto, *">
+                <Border Grid.Column="0"
+                        Background="{DynamicResource AppSegmentedItemActiveBrush}"
+                        BorderBrush="{DynamicResource AppSegmentedItemActiveBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8,3"
+                        Margin="0,0,8,0">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <materialIcons:MaterialIcon Kind="Table" Width="13" Height="13" Foreground="{DynamicResource AppAccentBrush}"/>
+                        <TextBlock Text="Tables" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppChipActiveForegroundBrush}"/>
+                    </StackPanel>
+                </Border>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding StatusText}"
+                           FontSize="11"
+                           Foreground="{DynamicResource AppTextMutedBrush}"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+            </Grid>
+
+            <!-- Inline New Database Folder Form -->
+            <Border IsVisible="{Binding IsCreatingConnectionFolder}"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="8">
+                <StackPanel Spacing="6">
+                    <TextBlock Text="New Database Folder" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <TextBox Text="{Binding NewConnectionFolderName, Mode=TwoWay}"
+                             PlaceholderText="Folder name (e.g. Production)…"
+                             FontSize="12"
+                             Height="28"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                        <Button Classes="history-ghost-btn" Command="{Binding CancelCreateConnectionFolderCommand}" Content="Cancel"/>
+                        <Button Classes="history-pri-btn" Command="{Binding ConfirmCreateConnectionFolderCommand}" Content="Create"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Hierarchical Explorer TreeView -->
+        <Grid Grid.Row="2">
+            <TreeView ItemsSource="{Binding FilteredDatabaseNodes}"
+                      SelectedItem="{Binding SelectedTreeNode, Mode=TwoWay}"
+                      IsVisible="{Binding FilteredDatabaseNodes.Count}"
+                      DragDrop.AllowDrop="True"
+                      Background="Transparent"
+                      BorderThickness="0"
+                      Padding="6,0,6,8">
+                <TreeView.Styles>
+                    <Style Selector="TreeViewItem" x:DataType="vm:SidebarTreeNodeBase">
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="MinHeight" Value="30"/>
+                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                    </Style>
+                    <Style Selector="TreeViewItem:selected /template/ Border#SelectionBorder">
+                        <Setter Property="Background" Value="Transparent"/>
+                    </Style>
+                </TreeView.Styles>
+                <TreeView.DataTemplates>
+                    <TreeDataTemplate DataType="vm:ConnectionFolderTreeNode" ItemsSource="{Binding Children}">
+                        <Border Classes="sidebar-row-item"
+                                Classes.drag-over="{Binding IsDragOver}"
+                                DragDrop.AllowDrop="True"
+                                Padding="6,0">
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Delete Folder (Keep Databases)"
+                                              Command="{Binding DeleteFolderCommand}">
+                                        <MenuItem.Icon>
+                                            <ui:FASymbolIcon Symbol="Delete" FontSize="11" Foreground="#F2677A"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </ContextMenu>
+                            </Border.ContextMenu>
+                            <Grid ColumnDefinitions="Auto, *, Auto">
+                                <materialIcons:MaterialIcon Grid.Column="0"
+                                               Kind="FolderOutline"
+                                               Width="15" Height="15"
+                                               Foreground="{DynamicResource AppAccentBrush}"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Name}"
+                                           FontSize="12.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding CountText}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="6,0,2,0"/>
+                            </Grid>
+                        </Border>
+                    </TreeDataTemplate>
+
+                    <TreeDataTemplate DataType="vm:DatabaseConnectionTreeNode" ItemsSource="{Binding Children}">
+                        <Border Classes="sidebar-row-item"
+                                PointerPressed="OnDatabaseNodePointerPressed"
+                                PointerMoved="OnDatabaseNodePointerMoved"
+                                Padding="6,0">
+                            <Grid ColumnDefinitions="Auto, *, Auto">
+                                <materialIcons:MaterialIcon Grid.Column="0"
+                                               Kind="DatabaseOutline"
+                                               Width="15" Height="15"
+                                               Foreground="{DynamicResource AppAccentBrush}"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Title}"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <Border Grid.Column="2"
+                                        Width="7" Height="7"
+                                        CornerRadius="4"
+                                        Background="{Binding StatusColor}"
+                                        VerticalAlignment="Center"
+                                        Margin="6,0,2,0"/>
+                            </Grid>
+                        </Border>
+                    </TreeDataTemplate>
+
+                    <TreeDataTemplate DataType="vm:FolderTreeNode" ItemsSource="{Binding Children}">
+                        <Border Padding="6,2" Height="26" Background="Transparent">
+                            <Grid ColumnDefinitions="Auto, *">
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding Title}"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           LetterSpacing="0.8"
+                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </TreeDataTemplate>
+
+                    <TreeDataTemplate DataType="vm:TableTreeNode" ItemsSource="{Binding Children}">
+                        <Border Classes="sidebar-row-item"
+                                Classes.active="{Binding IsActive}"
+                                PointerPressed="OnTableNodePointerPressed"
+                                DoubleTapped="OnTableNodeDoubleTapped"
+                                Padding="8,0"
+                                Margin="0,1">
+                            <Grid ColumnDefinitions="Auto, *, Auto">
+                                <materialIcons:MaterialIcon Grid.Column="0"
+                                               Kind="Table"
+                                               Width="14" Height="14"
+                                               Opacity="0.85"
+                                               Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                               Margin="0,0,8,0"
+                                               VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Classes="row-title"
+                                           Text="{Binding TableName}"
+                                           FontSize="12.5"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2"
+                                           Classes="row-count"
+                                           Text="{Binding FormattedRowCount}"
+                                           IsVisible="{Binding HasRowCount}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Margin="8,0,0,0"/>
+                            </Grid>
+                        </Border>
+                    </TreeDataTemplate>
+
+                    <DataTemplate DataType="vm:TableMetadataGroupNode">
+                        <Border Classes="sidebar-row-item"
+                                PointerPressed="OnTableMetadataGroupPointerPressed"
+                                Padding="8,0"
+                                Margin="0,1"
+                                Height="26">
+                            <Grid ColumnDefinitions="Auto, *">
+                                <Border Grid.Column="0"
+                                        Width="6" Height="6"
+                                        CornerRadius="3"
+                                        Background="{Binding AccentColor}"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,8,0"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Title}"
+                                           FontSize="11.5"
+                                           FontWeight="Medium"
+                                           Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+
+                    <DataTemplate DataType="vm:TableMetadataItemNode">
+                        <Border Padding="4,2" Background="Transparent">
+                            <Grid ColumnDefinitions="Auto, *, Auto">
+                                <Border Grid.Column="0"
+                                        IsVisible="{Binding HasBadge}"
+                                        Background="{Binding BadgeColor}"
+                                        CornerRadius="3"
+                                        Padding="4,1"
+                                        Margin="0,0,6,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding BadgeText}"
+                                               FontSize="9"
+                                               FontWeight="Bold"
+                                               Foreground="#FFFFFF"/>
+                                </Border>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding Title}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding Subtitle}"
+                                           IsVisible="{Binding HasSubtitle}"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource AppTextMutedBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="6,0,0,0"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+
+                    <DataTemplate DataType="vm:PlaceholderTreeNode">
+                        <TextBlock Text="{Binding Title}" FontSize="11" Foreground="{DynamicResource AppTextMutedBrush}" Margin="8,4"/>
+                    </DataTemplate>
+                </TreeView.DataTemplates>
+            </TreeView>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" IsVisible="{Binding !FilteredDatabaseNodes.Count}">
+                <materialIcons:MaterialIcon Kind="DatabaseSearchOutline" Width="28" Height="28" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                <TextBlock Text="No connections or tables found" FontSize="12" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                <Button Classes="history-ghost-btn" Command="{Binding OpenConnectDialogCommand}" HorizontalAlignment="Center">
+                    <TextBlock Text="Connect Database…" FontSize="11.5"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

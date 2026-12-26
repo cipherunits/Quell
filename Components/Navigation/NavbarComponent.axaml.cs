@@ -211,36 +211,13 @@ public partial class NavbarComponent : UserControl
         if (topLevel is Window win)
         {
             _hostWindow = win;
-            win.PropertyChanged += OnWindowPropertyChanged;
-            UpdateWindowState(win.WindowState);
         }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        if (_hostWindow != null)
-        {
-            _hostWindow.PropertyChanged -= OnWindowPropertyChanged;
-            _hostWindow = null;
-        }
+        _hostWindow = null;
         base.OnDetachedFromVisualTree(e);
-    }
-
-    private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
-    {
-        if (e.Property == Window.WindowStateProperty && e.NewValue is WindowState state)
-        {
-            UpdateWindowState(state);
-        }
-    }
-
-    private void UpdateWindowState(WindowState state)
-    {
-        var isMaximized = state == WindowState.Maximized;
-        var maxIcon = this.FindControl<PathIcon>("MaximizeIcon");
-        var resIcon = this.FindControl<PathIcon>("RestoreIcon");
-        if (maxIcon != null) maxIcon.IsVisible = !isMaximized;
-        if (resIcon != null) resIcon.IsVisible = isMaximized;
     }
 
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -274,51 +251,6 @@ public partial class NavbarComponent : UserControl
         {
             win.BeginMoveDrag(e);
         }
-    }
-
-    private void OnMinimizeClicked(object? sender, RoutedEventArgs e)
-    {
-        var win = GetHostWindow();
-        if (win != null)
-        {
-            win.WindowState = WindowState.Minimized;
-        }
-    }
-
-    private void OnMaximizeClicked(object? sender, RoutedEventArgs e)
-    {
-        var win = GetHostWindow();
-        if (win != null)
-        {
-            win.WindowState = win.WindowState == WindowState.Maximized 
-                ? WindowState.Normal 
-                : WindowState.Maximized;
-        }
-    }
-
-    private void OnCloseClicked(object? sender, RoutedEventArgs e)
-    {
-        GetHostWindow()?.Close();
-    }
-
-    private void OnDatabaseSwitcherFlyoutOpened(object? sender, EventArgs e)
-    {
-        var mainVm = TopLevel.GetTopLevel(this)?.DataContext as MainViewModel
-            ?? _hostWindow?.DataContext as MainViewModel
-            ?? this.FindAncestorOfType<Quell.Views.MainView>()?.DataContext as MainViewModel;
-        var panel = this.FindControl<Border>("DatabaseSwitcherFlyoutPanel");
-        if (panel != null && mainVm != null)
-        {
-            panel.DataContext = mainVm;
-            mainVm.SwitcherSearchFilter = string.Empty;
-            _ = mainVm.RefreshServerDatabasesForSwitcherAsync();
-        }
-    }
-
-    private void OnSwitcherItemClicked(object? sender, RoutedEventArgs e)
-    {
-        var btn = this.FindControl<Button>("DatabaseSwitcherButton");
-        btn?.Flyout?.Hide();
     }
 
     private EditorComponent? FindActiveEditor()
