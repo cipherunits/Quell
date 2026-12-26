@@ -47,7 +47,9 @@ public partial class ModalOverlayComponent : ContentControl
     {
         IsOpenProperty.Changed.AddClassHandler<ModalOverlayComponent>((owner, e) =>
         {
-            owner.IsVisible = e.GetNewValue<bool>();
+            bool isOpen = e.GetNewValue<bool>();
+            owner.Classes.Set("modal-open", isOpen);
+            owner.IsVisible = isOpen;
         });
     }
 
@@ -105,6 +107,7 @@ public partial class ModalOverlayComponent : ContentControl
     public ModalOverlayComponent()
     {
         InitializeComponent();
+        Classes.Set("modal-open", IsOpen);
         IsVisible = IsOpen;
     }
 
