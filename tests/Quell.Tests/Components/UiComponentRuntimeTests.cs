@@ -255,9 +255,11 @@ public sealed class UiComponentRuntimeTests : IDisposable
             };
 
             Assert.False(overlay.IsVisible);
+            Assert.DoesNotContain("modal-open", overlay.Classes);
 
             overlay.IsOpen = true;
             Assert.True(overlay.IsVisible);
+            Assert.Contains("modal-open", overlay.Classes);
 
             overlay.ApplyTemplate();
             var card = overlay.DialogCardPart;
@@ -265,6 +267,9 @@ public sealed class UiComponentRuntimeTests : IDisposable
             Assert.Equal(640, card!.MaxWidth);
             Assert.Equal(500, card.MaxHeight);
             Assert.Contains("surface-card", card.Classes);
+            // Regression guard: DialogCard must not run a conflicting GpuModalEntranceBehavior alongside CSS animation
+            var attachedBehaviors = Avalonia.Xaml.Interactivity.Interaction.GetBehaviors(card);
+            Assert.DoesNotContain(attachedBehaviors, b => b is Quell.Behaviors.GpuModalEntranceBehavior);
 
             // Backdrop dismissal blocked when CloseOnBackdropClick is false (e.g., Import in progress)
             overlay.CloseOnBackdropClick = false;

@@ -1024,7 +1024,7 @@ public partial class MainViewModel : ViewModelBase
         _queryLoadingSw = null;
     }
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     public async Task ExecuteQuery()
     {
         string query = Editor.GetQueryToExecute();
@@ -1049,9 +1049,10 @@ public partial class MainViewModel : ViewModelBase
 
     private async Task ExecuteQueryDirectAsync(string query)
     {
-        _activeQueryCts?.Cancel();
+        var previousCts = _activeQueryCts;
         var cts = new CancellationTokenSource();
         _activeQueryCts = cts;
+        try { previousCts?.Cancel(); } catch (ObjectDisposedException) { }
         var ct = cts.Token;
 
         string execTime = "0 ms";
@@ -1060,6 +1061,10 @@ public partial class MainViewModel : ViewModelBase
         string targetDbName = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
 
         string? inferredTable = ExtractTableNameFromQuery(query);
+        if (!string.IsNullOrEmpty(SampleQueryResult.SearchFilter))
+        {
+            SampleQueryResult.SearchFilter = string.Empty;
+        }
         SampleQueryResult.IsLoading = true;
         SampleQueryResult.LoadingMessage = !string.IsNullOrWhiteSpace(inferredTable) 
             ? $"Loading {inferredTable}..." 
@@ -1157,7 +1162,7 @@ public partial class MainViewModel : ViewModelBase
                     return await DatabaseSessionService.Instance.ConnectAsync(config, ct).ConfigureAwait(false);
                 }, ct);
 
-                if (ct.IsCancellationRequested) return;
+                if (ct.IsCancellationRequested || !ReferenceEquals(_activeQueryCts, cts)) return;
 
                 if (!connResult.Success)
                 {
@@ -1242,7 +1247,7 @@ public partial class MainViewModel : ViewModelBase
                 return (Result: qResult, TableName: table, Schema: schema);
             }, ct);
 
-            if (ct.IsCancellationRequested) return;
+            if (ct.IsCancellationRequested || !ReferenceEquals(_activeQueryCts, cts)) return;
 
             var result = bgExec.Result;
             execTime = result.ExecutionTime;
@@ -1261,6 +1266,16 @@ public partial class MainViewModel : ViewModelBase
                 SampleQueryResult.SetResults(result.ColumnNames, result.Rows, result.ExecutionTime);
                 SampleQueryResult.LastExecutedQuery = query;
                 rowCount = result.Rows.Count;
+                if (result.Rows.Count == 0)
+                {
+                    SampleQueryResult.LastQueryMessage = $"Query executed successfully — 0 rows returned ({result.ExecutionTime})";
+                    SampleQueryResult.HasLastQueryMessage = true;
+                }
+                else
+                {
+                    SampleQueryResult.LastQueryMessage = string.Empty;
+                    SampleQueryResult.HasLastQueryMessage = false;
+                }
             }
             else if (result.Success && result.ColumnNames.Count == 0)
             {
@@ -1277,6 +1292,8 @@ public partial class MainViewModel : ViewModelBase
                         }
                     },
                     execTime);
+                SampleQueryResult.LastQueryMessage = result.Message;
+                SampleQueryResult.HasLastQueryMessage = true;
                 rowCount = result.RowCount;
             }
             else if (!result.Success)
@@ -1293,6 +1310,8 @@ public partial class MainViewModel : ViewModelBase
                         }
                     },
                     execTime);
+                SampleQueryResult.LastQueryMessage = string.Empty;
+                SampleQueryResult.HasLastQueryMessage = false;
             }
 
             SampleQueryResult.TargetDatabaseName = targetDbName;
@@ -1314,21 +1333,24 @@ public partial class MainViewModel : ViewModelBase
         catch (Exception ex)
         {
             Console.WriteLine($"[MainViewModel] ExecuteQuery exception: {ex.Message}");
-            SampleQueryResult.SetResults(
-                new List<string> { "Error", "TargetDatabase" },
-                new List<QueryResultRow>
-                {
-                    new QueryResultRow
+            if (!ct.IsCancellationRequested && ReferenceEquals(_activeQueryCts, cts))
+            {
+                SampleQueryResult.SetResults(
+                    new List<string> { "Error", "TargetDatabase" },
+                    new List<QueryResultRow>
                     {
-                        RowIndex = 1,
-                        ["Error"] = ex.Message,
-                        ["TargetDatabase"] = targetDbName
-                    }
-                },
-                "0 ms");
-            SampleQueryResult.LastQueryMessage = $"Query execution error: {ex.Message}";
-            SampleQueryResult.HasLastQueryMessage = true;
-            ShowQueryResultFooter();
+                        new QueryResultRow
+                        {
+                            RowIndex = 1,
+                            ["Error"] = ex.Message,
+                            ["TargetDatabase"] = targetDbName
+                        }
+                    },
+                    "0 ms");
+                SampleQueryResult.LastQueryMessage = $"Query execution error: {ex.Message}";
+                SampleQueryResult.HasLastQueryMessage = true;
+                ShowQueryResultFooter();
+            }
         }
         finally
         {
@@ -1336,7 +1358,9 @@ public partial class MainViewModel : ViewModelBase
             {
                 StopQueryLoadingTimer();
                 SampleQueryResult.IsLoading = false;
+                _activeQueryCts = null;
             }
+            cts.Dispose();
         }
     }
 
@@ -1531,6 +1555,10 @@ public partial class MainViewModel : ViewModelBase
         {
             string sourceDesc = $"Navigated via [{sourceColumn ?? "FK"} -> {targetTable}.{targetColumn} = {cellValue}]";
             SampleQueryResult.PushNavigationState(sourceDesc);
+            if (!string.IsNullOrEmpty(SampleQueryResult.SearchFilter))
+            {
+                SampleQueryResult.SearchFilter = string.Empty;
+            }
 
             string? activeKey = ResolveActiveSessionKey();
             bool isConnected = !string.IsNullOrEmpty(activeKey) && DatabaseSessionService.Instance.IsSessionOpen(activeKey);

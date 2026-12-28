@@ -141,6 +141,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowNoFilterMatchesState))]
     [NotifyPropertyChangedFor(nameof(CanInteractWithTable))]
     private bool _isLoading;
 
@@ -172,6 +173,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasRows))]
     [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyPropertyChangedFor(nameof(ShowNoFilterMatchesState))]
     [NotifyPropertyChangedFor(nameof(PaginationStatusText))]
     private int _totalRows;
 
@@ -211,6 +213,38 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public bool HasRows => Rows != null && Rows.Count > 0;
     public bool ShowEmptyState => TotalRows == 0 && !HasRows && !IsLoading;
+    public bool ShowNoFilterMatchesState => TotalRows > 0 && !HasRows && !IsLoading;
+
+    public string EmptyStateTitle => _lastColumns != null && _lastColumns.Count > 0
+        ? "Query Returned 0 Rows"
+        : "No Query Results";
+
+    public string EmptyStateSubtitle
+    {
+        get
+        {
+            if (_lastColumns == null || _lastColumns.Count == 0)
+            {
+                return "Execute a query (F5) or select a table from Object Explorer to view data.";
+            }
+
+            string colsPreview = string.Join(", ", _lastColumns.Take(8));
+            if (_lastColumns.Count > 8)
+            {
+                colsPreview += $", +{_lastColumns.Count - 8} more";
+            }
+
+            return !string.IsNullOrWhiteSpace(ExecutionTime)
+                ? $"Columns: {colsPreview} · {ExecutionTime}"
+                : $"Columns: {colsPreview}";
+        }
+    }
+
+    [RelayCommand]
+    public void ClearSearchFilter()
+    {
+        SearchFilter = string.Empty;
+    }
 
     partial void OnTotalRowsChanged(int value)
     {
@@ -239,6 +273,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
             }
             OnPropertyChanged(nameof(HasRows));
             OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(ShowNoFilterMatchesState));
             OnPropertyChanged(nameof(PaginationStatusText));
             return;
         }
@@ -249,6 +284,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
         Rows.ReplaceAll(filtered);
         OnPropertyChanged(nameof(HasRows));
         OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(ShowNoFilterMatchesState));
         OnPropertyChanged(nameof(PaginationStatusText));
     }
 
@@ -806,7 +842,9 @@ public partial class QueryResultTableViewModel : ViewModelBase
     public Func<GridMutationAuditRecord, Task<(bool Success, string Message)>>? ExecuteUndoMutationCallback { get; set; }
     public Func<string, IReadOnlyList<string>, Task<bool>>? CheckIdentityColumnCallback { get; set; }
 
+    public event Action? ResultsUpdating;
     public event Action<IReadOnlyList<string>>? ColumnsChanged;
+    public event Action? ResultsUpdated;
 
     public BulkObservableCollection<QueryResultRow> Rows { get; } = new();
 
@@ -839,8 +877,6 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
     public void SetResults(IReadOnlyList<string> columns, IReadOnlyList<QueryResultRow> newRows, string execTime)
     {
-        IsLoading = false;
-
         void Apply()
         {
             try
@@ -860,19 +896,6 @@ public partial class QueryResultTableViewModel : ViewModelBase
 
                 SelectedRow = null;
 
-                // Notify column changes first so DataGrid reconfigures column headers/bindings and clears old selections
-                ColumnsChanged?.Invoke(columns);
-
-                // Populate new rows
-                Rows.ReplaceAll(newRows);
-                TotalRows = _allRows.Count;
-
-                if (!string.IsNullOrWhiteSpace(SearchFilter))
-                {
-                    ApplyFilter(SearchFilter);
-                }
-                ExecutionTime = execTime;
-
                 var matchingPks = PrimaryKeyColumns
                     .Where(pk => columns.Contains(pk, StringComparer.OrdinalIgnoreCase))
                     .ToList();
@@ -888,8 +911,33 @@ public partial class QueryResultTableViewModel : ViewModelBase
                     PrimaryKeyColumnName = string.Empty;
                 }
 
+                ResultsUpdating?.Invoke();
+                try
+                {
+                    // Notify column changes while DataGrid ItemsSource is detached so Avalonia 12
+                    // purges recycled rows cleanly and never leaves cell-count mismatches.
+                    ColumnsChanged?.Invoke(columns);
+
+                    // Populate new rows
+                    Rows.ReplaceAll(newRows);
+                    TotalRows = _allRows.Count;
+
+                    if (!string.IsNullOrWhiteSpace(SearchFilter))
+                    {
+                        ApplyFilter(SearchFilter);
+                    }
+                    ExecutionTime = execTime;
+                }
+                finally
+                {
+                    ResultsUpdated?.Invoke();
+                }
+
                 OnPropertyChanged(nameof(HasRows));
                 OnPropertyChanged(nameof(ShowEmptyState));
+                OnPropertyChanged(nameof(ShowNoFilterMatchesState));
+                OnPropertyChanged(nameof(EmptyStateTitle));
+                OnPropertyChanged(nameof(EmptyStateSubtitle));
                 OnPropertyChanged(nameof(PaginationStatusText));
             }
             catch (Exception ex)
@@ -1085,6 +1133,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
             TotalRows = _allRows.Count;
             OnPropertyChanged(nameof(HasRows));
             OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(ShowNoFilterMatchesState));
             OnPropertyChanged(nameof(PaginationStatusText));
             InsertQueryToEditorCallback?.Invoke(query);
 
@@ -1328,6 +1377,7 @@ public partial class QueryResultTableViewModel : ViewModelBase
             TotalRows = _allRows.Count;
             OnPropertyChanged(nameof(HasRows));
             OnPropertyChanged(nameof(ShowEmptyState));
+            OnPropertyChanged(nameof(ShowNoFilterMatchesState));
             OnPropertyChanged(nameof(PaginationStatusText));
             InsertQueryToEditorCallback?.Invoke(query);
 
@@ -1541,9 +1591,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
         var (dataset, matchedRow) = DemoDataProvider.GetSampleTable(tableName, filterColumn, filterValue);
         CurrentTableName = dataset.TableName;
         ClearMetadata();
+        PrepareTableMetadata(dataset.PrimaryKeys, dataset.ForeignKeys);
         SetResults(dataset.Columns, dataset.Rows, "9 ms");
-        SetPrimaryKeys(dataset.PrimaryKeys);
-        SetForeignKeyRelations(dataset.ForeignKeys);
 
         if (matchedRow != null)
         {
@@ -1559,9 +1608,8 @@ public partial class QueryResultTableViewModel : ViewModelBase
         var dataset = DemoDataProvider.GetDefaultUsersDataset();
         CurrentTableName = dataset.TableName;
         ClearMetadata();
+        PrepareTableMetadata(dataset.PrimaryKeys, dataset.ForeignKeys);
         SetResults(dataset.Columns, dataset.Rows, "0 ms");
-        SetPrimaryKeys(dataset.PrimaryKeys);
-        SetForeignKeyRelations(dataset.ForeignKeys);
         LastQueryMessage = $"Table refreshed ({TotalRows} rows)";
         HasLastQueryMessage = true;
     }

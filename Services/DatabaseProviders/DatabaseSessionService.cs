@@ -1687,6 +1687,33 @@ public class DatabaseSessionService
         }
     }
 
+    internal static List<string> BuildUniqueColumnNames(int fieldCount, Func<int, string?> getName)
+    {
+        var columns = new List<string>(fieldCount);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < fieldCount; i++)
+        {
+            string raw = getName(i)?.Trim() ?? string.Empty;
+            string baseName = string.IsNullOrEmpty(raw) ? $"Column{i + 1}" : raw;
+            string uniqueName = baseName;
+
+            if (!seen.Add(uniqueName))
+            {
+                int suffix = 2;
+                while (!seen.Add($"{baseName} ({suffix})"))
+                {
+                    suffix++;
+                }
+                uniqueName = $"{baseName} ({suffix})";
+            }
+
+            columns.Add(uniqueName);
+        }
+
+        return columns;
+    }
+
     private static async Task<QueryExecutionResult> ExecuteCommandInternalAsync(
         OpenDatabaseSession session,
         string sql,
@@ -1707,84 +1734,107 @@ public class DatabaseSessionService
             try { cmd.Cancel(); } catch { }
         });
 
+        List<string> finalColumns = new();
+        List<QueryResultRow> finalRows = new();
+        bool hasTabularResult = false;
+        int totalRecordsAffected = -1;
+
         if (cmd is DbCommand dbCmd)
         {
             await using var reader = await dbCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var columns = new List<string>();
-            for (int i = 0; i < reader.FieldCount; i++)
+            do
             {
-                columns.Add(reader.GetName(i));
-            }
-
-            var rows = new List<QueryResultRow>();
-            int rowIndex = 1;
-
-            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                var row = new QueryResultRow { RowIndex = rowIndex++ };
-                for (int i = 0; i < reader.FieldCount; i++)
+                if (reader.FieldCount > 0)
                 {
-                    string colName = reader.GetName(i);
-                    object val = reader.GetValue(i);
-                    string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
-                    row.SetRawValue(colName, strVal);
+                    var columns = BuildUniqueColumnNames(reader.FieldCount, reader.GetName);
+                    var rows = new List<QueryResultRow>();
+                    int rowIndex = 1;
+
+                    while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        var row = new QueryResultRow { RowIndex = rowIndex++ };
+                        for (int i = 0; i < columns.Count; i++)
+                        {
+                            object val = reader.GetValue(i);
+                            string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
+                            row.SetRawValue(columns[i], strVal);
+                        }
+                        rows.Add(row);
+                    }
+
+                    finalColumns = columns;
+                    finalRows = rows;
+                    hasTabularResult = true;
                 }
-                rows.Add(row);
+                else if (reader.RecordsAffected >= 0)
+                {
+                    totalRecordsAffected = totalRecordsAffected < 0
+                        ? reader.RecordsAffected
+                        : totalRecordsAffected + reader.RecordsAffected;
+                }
             }
+            while (await reader.NextResultAsync(cancellationToken).ConfigureAwait(false));
 
-            sw.Stop();
-            string execMsg = reader.FieldCount == 0
-                ? (reader.RecordsAffected >= 0 ? $"Command executed successfully ({reader.RecordsAffected} row(s) affected)." : "Command executed successfully.")
-                : $"Query executed successfully ({rows.Count} rows).";
-
-            return new QueryExecutionResult
+            if (!hasTabularResult && totalRecordsAffected < 0 && reader.RecordsAffected >= 0)
             {
-                Success = true,
-                Message = execMsg,
-                ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
-                RowCount = reader.FieldCount == 0 ? Math.Max(0, reader.RecordsAffected) : rows.Count,
-                ColumnNames = columns,
-                Rows = rows
-            };
+                totalRecordsAffected = reader.RecordsAffected;
+            }
         }
         else
         {
             using var reader = cmd.ExecuteReader();
-            var columns = new List<string>();
-            for (int i = 0; i < reader.FieldCount; i++)
+            do
             {
-                columns.Add(reader.GetName(i));
-            }
-
-            var rows = new List<QueryResultRow>();
-            int rowIndex = 1;
-            while (reader.Read())
-            {
-                var row = new QueryResultRow { RowIndex = rowIndex++ };
-                for (int i = 0; i < reader.FieldCount; i++)
+                if (reader.FieldCount > 0)
                 {
-                    string colName = reader.GetName(i);
-                    object val = reader.GetValue(i);
-                    string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
-                    row.SetRawValue(colName, strVal);
+                    var columns = BuildUniqueColumnNames(reader.FieldCount, reader.GetName);
+                    var rows = new List<QueryResultRow>();
+                    int rowIndex = 1;
+
+                    while (reader.Read())
+                    {
+                        var row = new QueryResultRow { RowIndex = rowIndex++ };
+                        for (int i = 0; i < columns.Count; i++)
+                        {
+                            object val = reader.GetValue(i);
+                            string strVal = val == DBNull.Value || val == null ? "NULL" : val.ToString() ?? "";
+                            row.SetRawValue(columns[i], strVal);
+                        }
+                        rows.Add(row);
+                    }
+
+                    finalColumns = columns;
+                    finalRows = rows;
+                    hasTabularResult = true;
                 }
-                rows.Add(row);
+                else if (reader.RecordsAffected >= 0)
+                {
+                    totalRecordsAffected = totalRecordsAffected < 0
+                        ? reader.RecordsAffected
+                        : totalRecordsAffected + reader.RecordsAffected;
+                }
             }
+            while (reader.NextResult());
 
-            sw.Stop();
-            string execMsg = reader.FieldCount == 0
-                ? (reader.RecordsAffected >= 0 ? $"Command executed successfully ({reader.RecordsAffected} row(s) affected)." : "Command executed successfully.")
-                : $"Query executed successfully ({rows.Count} rows).";
-
-            return new QueryExecutionResult
+            if (!hasTabularResult && totalRecordsAffected < 0 && reader.RecordsAffected >= 0)
             {
-                Success = true,
-                Message = execMsg,
-                ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
-                RowCount = reader.FieldCount == 0 ? Math.Max(0, reader.RecordsAffected) : rows.Count,
-                ColumnNames = columns,
-                Rows = rows
-            };
+                totalRecordsAffected = reader.RecordsAffected;
+            }
         }
+
+        sw.Stop();
+        string execMsg = !hasTabularResult
+            ? (totalRecordsAffected >= 0 ? $"Command executed successfully ({totalRecordsAffected} row(s) affected)." : "Command executed successfully.")
+            : $"Query executed successfully ({finalRows.Count} rows).";
+
+        return new QueryExecutionResult
+        {
+            Success = true,
+            Message = execMsg,
+            ExecutionTime = $"{sw.ElapsedMilliseconds} ms",
+            RowCount = !hasTabularResult ? Math.Max(0, totalRecordsAffected) : finalRows.Count,
+            ColumnNames = finalColumns,
+            Rows = finalRows
+        };
     }
 }

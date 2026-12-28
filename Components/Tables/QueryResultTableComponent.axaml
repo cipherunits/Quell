@@ -329,15 +329,41 @@
                     Background="{DynamicResource AppWorkspaceBrush}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
                     <ic:SymbolIcon Symbol="Table" FontSize="36" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="No Query Results" 
+                    <TextBlock Text="{Binding EmptyStateTitle}" 
                                FontSize="13" 
                                FontWeight="Bold" 
                                Foreground="{DynamicResource AppTextSecondaryBrush}" 
                                HorizontalAlignment="Center"/>
-                    <TextBlock Text="Execute a query (F5) or select a table from Object Explorer to view data." 
+                    <TextBlock Text="{Binding EmptyStateSubtitle}" 
                                FontSize="11" 
                                Foreground="{DynamicResource AppTextMutedBrush}" 
                                HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 2b-ii. Filtered Empty State Overlay (Visible when rows exist but current SearchFilter excludes all of them) -->
+            <Border Grid.Row="2"
+                    IsVisible="{Binding ShowNoFilterMatchesState}"
+                    Background="{DynamicResource AppWorkspaceBrush}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                    <ic:SymbolIcon Symbol="Filter" FontSize="32" Foreground="{DynamicResource AppTextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock Text="No Matching Rows"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource AppTextSecondaryBrush}"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="The current table filter hides all returned rows."
+                               FontSize="11"
+                               Foreground="{DynamicResource AppTextMutedBrush}"
+                               HorizontalAlignment="Center"/>
+                    <Button Classes="classic-tool-btn"
+                            Command="{Binding ClearSearchFilterCommand}"
+                            HorizontalAlignment="Center"
+                            Height="25"
+                            Padding="12,2"
+                            Margin="0,4,0,0">
+                        <TextBlock Text="Clear Filter" FontSize="11" VerticalAlignment="Center"/>
+                    </Button>
                 </StackPanel>
             </Border>
 

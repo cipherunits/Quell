@@ -147,6 +147,14 @@ public sealed class UiComponentArchitectureTests
 
         Assert.True(violations.Count == 0,
             "Modal unification violations:\n - " + string.Join("\n - ", violations));
+
+        // Anti-flicker guard: ModalOverlayComponent owns the single GPU entrance animation;
+        // ClassicStyles.axaml must not define a competing Border.modal-dialog-card animation,
+        // and ModalOverlayComponent must not stack GpuModalEntranceBehavior on top of CSS animations.
+        var overlayText = File.ReadAllText(Path.Combine(modalsDir, "ModalOverlayComponent.axaml"));
+        var classicStylesText = File.ReadAllText(Path.Combine(root, "Resources", "ClassicStyles.axaml"));
+        Assert.DoesNotContain("GpuModalEntranceBehavior", overlayText, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"Border\.modal-dialog-card""\s*>\s*(?:(?!</Style>).)*<Style\.Animations>", classicStylesText);
     }
 
     [Fact]

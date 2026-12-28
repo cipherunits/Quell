@@ -368,12 +368,42 @@ public class DatabaseStorageService
         }.ToString();
     }
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync()
     {
-        await InitializeWithProgressAsync(null);
+        return InitializeWithProgressAsync(null);
     }
 
-    public async Task InitializeWithProgressAsync(Action<double, string>? reportProgress)
+    public Task InitializeWithProgressAsync(Action<double, string>? reportProgress)
+    {
+        if (_initialized)
+        {
+            reportProgress?.Invoke(100, "Studio Database Ready.");
+            return Task.CompletedTask;
+        }
+
+        // Always execute initialization off any UI SynchronizationContext so _initLock
+        // can never deadlock if invoked from an Avalonia UI thread without an active pump
+        // or stall the UI thread during startup SQLite DDL migrations.
+        return Task.Run(async () =>
+        {
+            await _initLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                await InitializeWithProgressCoreAsync(reportProgress).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DatabaseStorageService] Initialization error: {ex.Message}");
+                reportProgress?.Invoke(100, "Ready (with fallback mode).");
+            }
+            finally
+            {
+                _initLock.Release();
+            }
+        });
+    }
+
+    private async Task InitializeWithProgressCoreAsync(Action<double, string>? reportProgress)
     {
         if (_initialized)
         {
@@ -381,18 +411,9 @@ public class DatabaseStorageService
             return;
         }
 
-        await _initLock.WaitAsync();
-        try
-        {
-            if (_initialized)
-            {
-                reportProgress?.Invoke(100, "Studio Database Ready.");
-                return;
-            }
-
-            reportProgress?.Invoke(10, "Opening SQLite Database connection...");
-            await using var connection = new SqliteConnection(_connectionString);
-            await connection.OpenAsync();
+        reportProgress?.Invoke(10, "Opening SQLite Database connection...");
+        await using var connection = new SqliteConnection(_connectionString);
+        await connection.OpenAsync().ConfigureAwait(false);
 
             // Check if database was already initialized on a previous run
             bool isAlreadyInitialized = false;
@@ -598,19 +619,9 @@ public class DatabaseStorageService
             _initialized = true;
 
             reportProgress?.Invoke(90, "Pre-caching active SQL dialect keywords...");
-            await SqlKeywordsService.Instance.LoadKeywordsFromDatabaseAsync();
+            await SqlKeywordsService.Instance.LoadKeywordsFromDatabaseAsync().ConfigureAwait(false);
 
             reportProgress?.Invoke(100, "Studio Environment Ready ΓÇö SQLite Engine Initialized.");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[DatabaseStorageService] Initialization error: {ex.Message}");
-            reportProgress?.Invoke(100, "Ready (with fallback mode).");
-        }
-        finally
-        {
-            _initLock.Release();
-        }
     }
 
     /// <summary>
