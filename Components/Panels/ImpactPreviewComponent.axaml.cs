@@ -41,23 +41,31 @@ public partial class ImpactPreviewComponent : UserControl
     {
         void ApplyColumns()
         {
-            while (DiffDataGrid.Columns.Count > 2)
+            DiffDataGrid.SetCurrentValue(DataGrid.ItemsSourceProperty, null);
+            try
             {
-                DiffDataGrid.Columns.RemoveAt(DiffDataGrid.Columns.Count - 1);
-            }
-
-            foreach (var colName in columns)
-            {
-                var col = new DataGridTextColumn
+                while (DiffDataGrid.Columns.Count > 2)
                 {
-                    Header = colName.ToUpperInvariant(),
-                    Tag = colName,
-                    Binding = new Binding($"[{colName}]"),
-                    CanUserResize = true,
-                    CanUserSort = false
-                };
-                col.CellStyleClasses.Add("diff-normal");
-                DiffDataGrid.Columns.Add(col);
+                    DiffDataGrid.Columns.RemoveAt(DiffDataGrid.Columns.Count - 1);
+                }
+
+                foreach (var colName in columns)
+                {
+                    var col = new DataGridTextColumn
+                    {
+                        Header = colName.ToUpperInvariant(),
+                        Tag = colName,
+                        Binding = new Binding($"[{colName}]"),
+                        CanUserResize = true,
+                        CanUserSort = false
+                    };
+                    col.CellStyleClasses.Add("diff-normal");
+                    DiffDataGrid.Columns.Add(col);
+                }
+            }
+            finally
+            {
+                DiffDataGrid.SetCurrentValue(DataGrid.ItemsSourceProperty, _viewModel?.DiffRows);
             }
         }
 

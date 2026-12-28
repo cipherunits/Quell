@@ -661,6 +661,7 @@ public partial class MainWindow : Window
                 }
             }
 
+            return;
         }
 
         // Toggle Application Menu Strip in Navbar (Alt+M or F10)

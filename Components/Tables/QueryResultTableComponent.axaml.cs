@@ -73,6 +73,7 @@ public partial class QueryResultTableComponent : UserControl
     private bool _dragging;
     private bool _dragRows;
     private bool _refreshQueued;
+    private bool _isBatchUpdatingResults;
     private IPointer? _capturedPointer;
     private IDisposable? _contextMenuSubscription;
     private GridContextTarget? _pendingRightClickTarget;
@@ -148,7 +149,9 @@ public partial class QueryResultTableComponent : UserControl
             _viewModel.ResolvePasteTargetsCallback = null;
             _viewModel.CopyActiveCellCallback = null;
             _viewModel.EditActiveCellCallback = null;
+            _viewModel.ResultsUpdating -= OnResultsUpdating;
             _viewModel.ColumnsChanged -= OnColumnsChanged;
+            _viewModel.ResultsUpdated -= OnResultsUpdated;
         }
 
         _viewModel = DataContext as QueryResultTableViewModel;
@@ -176,8 +179,12 @@ public partial class QueryResultTableComponent : UserControl
                 _viewModel.OpenEditCell(targetRow, colHeader);
             }
         };
+        _viewModel.ResultsUpdating -= OnResultsUpdating;
+        _viewModel.ResultsUpdating += OnResultsUpdating;
         _viewModel.ColumnsChanged -= OnColumnsChanged;
         _viewModel.ColumnsChanged += OnColumnsChanged;
+        _viewModel.ResultsUpdated -= OnResultsUpdated;
+        _viewModel.ResultsUpdated += OnResultsUpdated;
 
         ApplyTableCustomizationToGrid(ThemeService.Instance.CurrentTableCustomization);
 
@@ -245,13 +252,85 @@ public partial class QueryResultTableComponent : UserControl
         UpdateStatus();
     }
 
+    private void DetachGridItemsSource()
+    {
+        ClearSelection();
+        if (ResultsDataGrid == null) return;
+
+        try
+        {
+            if (ResultsDataGrid.CollectionView is DataGridCollectionView cv && cv.SortDescriptions.Count > 0)
+            {
+                cv.SortDescriptions.Clear();
+            }
+        }
+        catch { }
+
+        // Detaching ItemsSource invokes DataGrid.ClearRows(recycle: false), purging all recycled
+        // DataGridRows so column removal/addition never leaves stale cell-count mismatches.
+        ResultsDataGrid.SetCurrentValue(DataGrid.ItemsSourceProperty, null);
+    }
+
+    private void AttachGridItemsSource()
+    {
+        if (ResultsDataGrid == null) return;
+        ResultsDataGrid.SetCurrentValue(DataGrid.ItemsSourceProperty, _viewModel?.Rows);
+    }
+
+    private void OnResultsUpdating()
+    {
+        void Begin()
+        {
+            _isBatchUpdatingResults = true;
+            DetachGridItemsSource();
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) Begin();
+        else Dispatcher.UIThread.Post(Begin);
+    }
+
+    private void OnResultsUpdated()
+    {
+        void End()
+        {
+            _isBatchUpdatingResults = false;
+            AttachGridItemsSource();
+            UpdateSpanCache();
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) End();
+        else Dispatcher.UIThread.Post(End);
+    }
+
+    private static (bool CanSort, string? SortPath) BuildSafeSortMemberPath(string colName)
+    {
+        if (string.IsNullOrWhiteSpace(colName) ||
+            colName.Contains('\'') ||
+            colName.Contains('[') ||
+            colName.Contains(']'))
+        {
+            return (false, null);
+        }
+
+        return (true, $"['{colName}']");
+    }
+
     private void OnColumnsChanged(IReadOnlyList<string> columns)
     {
         void UpdateColumns()
         {
+            bool detachedHere = false;
             try
             {
-                ClearSelection();
+                if (!_isBatchUpdatingResults)
+                {
+                    DetachGridItemsSource();
+                    detachedHere = true;
+                }
+                else
+                {
+                    ClearSelection();
+                }
 
                 while (ResultsDataGrid.Columns.Count > 1)
                 {
@@ -267,6 +346,7 @@ public partial class QueryResultTableComponent : UserControl
                     var isPk = _viewModel?.IsColumnPrimaryKey(colName) == true;
                     var fkRel = _viewModel?.GetForeignKeyRelation(colName);
                     var isFk = fkRel != null;
+                    var (canSort, sortPath) = BuildSafeSortMemberPath(colName);
 
                     string stripeClass = stripingMode switch
                     {
@@ -281,8 +361,8 @@ public partial class QueryResultTableComponent : UserControl
                         {
                             Tag = colName,
                             CanUserResize = true,
-                            CanUserSort = true,
-                            SortMemberPath = $"[{colName}]",
+                            CanUserSort = canSort,
+                            SortMemberPath = sortPath ?? string.Empty,
                             Header = BuildExcelColumnHeader(colName, isPk, fkRel, showDataTypes)
                         };
 
@@ -356,7 +436,8 @@ public partial class QueryResultTableComponent : UserControl
                             linkPill.DoubleTapped += async (s, e) =>
                             {
                                 e.Handled = true;
-                                string val = row != null ? row[capturedCol] : string.Empty;
+                                var currentRow = cellGrid.DataContext as QueryResultRow ?? row;
+                                string val = currentRow != null ? currentRow[capturedCol] : string.Empty;
                                 if (string.IsNullOrWhiteSpace(val) || val.Equals("NULL", StringComparison.OrdinalIgnoreCase)) return;
                                 if (_viewModel != null)
                                 {
@@ -367,7 +448,8 @@ public partial class QueryResultTableComponent : UserControl
                             cellGrid.DoubleTapped += async (s, e) =>
                             {
                                 e.Handled = true;
-                                string val = row != null ? row[capturedCol] : string.Empty;
+                                var currentRow = cellGrid.DataContext as QueryResultRow ?? row;
+                                string val = currentRow != null ? currentRow[capturedCol] : string.Empty;
                                 if (string.IsNullOrWhiteSpace(val) || val.Equals("NULL", StringComparison.OrdinalIgnoreCase)) return;
                                 if (_viewModel != null)
                                 {
@@ -406,7 +488,8 @@ public partial class QueryResultTableComponent : UserControl
                             arrowBtn.Click += async (s, e) =>
                             {
                                 e.Handled = true;
-                                string val = row != null ? row[capturedCol] : string.Empty;
+                                var currentRow = cellGrid.DataContext as QueryResultRow ?? row;
+                                string val = currentRow != null ? currentRow[capturedCol] : string.Empty;
                                 if (string.IsNullOrWhiteSpace(val) || val.Equals("NULL", StringComparison.OrdinalIgnoreCase)) return;
                                 if (_viewModel != null)
                                 {
@@ -430,8 +513,8 @@ public partial class QueryResultTableComponent : UserControl
                     {
                         Tag = colName,
                         CanUserResize = true,
-                        CanUserSort = true,
-                        SortMemberPath = $"['{colName}']",
+                        CanUserSort = canSort,
+                        SortMemberPath = sortPath ?? string.Empty,
                         Header = BuildExcelColumnHeader(colName, isPk, fkRel: null, showDataTypes)
                     };
 
@@ -552,6 +635,13 @@ public partial class QueryResultTableComponent : UserControl
             catch (Exception ex)
             {
                 Console.WriteLine($"[QueryResultTableComponent] Error updating columns: {ex}");
+            }
+            finally
+            {
+                if (detachedHere)
+                {
+                    AttachGridItemsSource();
+                }
             }
         }
 

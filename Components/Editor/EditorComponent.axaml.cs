@@ -39,8 +39,9 @@ public partial class EditorComponent : UserControl
             IntelliSenseOverlay.SchemaLoaded += OnIntelliSenseSchemaLoaded;
         }
 
-        // 3. Selection Tracking: synchronizes mouse/keyboard text selections
+        // 3. Selection Tracking: synchronizes mouse/keyboard text selections and text edits
         CodeEditor.TextArea.SelectionChanged += OnSelectionChanged;
+        CodeEditor.TextChanged += OnEditorTextChanged;
 
         // Tunneling key handler ensures zoom shortcuts & completion navigation are intercepted
         AddHandler(KeyDownEvent, OnTunnelKeyDown, RoutingStrategies.Tunnel);
@@ -68,6 +69,14 @@ public partial class EditorComponent : UserControl
     }
 
     private void OnSelectionChanged(object? sender, EventArgs e)
+    {
+        if (_viewModel?.SelectedTab != null && CodeEditor != null)
+        {
+            _viewModel.SelectedTab.SelectedText = CodeEditor.SelectedText ?? string.Empty;
+        }
+    }
+
+    private void OnEditorTextChanged(object? sender, EventArgs e)
     {
         if (_viewModel?.SelectedTab != null && CodeEditor != null)
         {
