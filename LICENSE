@@ -1,0 +1,59 @@
+MIT + NO CLAUDE License (MITNC-1.0)
+SPDX-License-Identifier: LicenseRef-MITNC-1.0
+
+Copyright (c) 2026 CipherUnits and contributors
+
+Permission is hereby granted, free of charge, to any person or entity
+— EXCEPT any Excluded Party defined below — obtaining a copy of this
+software, source code, research, prose, documentation, benchmarks, datasets,
+weights, configurations, and associated files (the "Work"), to deal in the
+Work without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Work, and to permit persons to whom the Work is furnished to do so,
+subject to the following conditions:
+
+1. NOTICE AND FLOW-DOWN.
+The above copyright notice, this permission notice, and Section 2
+(NO CLAUDE EXCLUSION) shall be included in all copies or substantial portions
+of the Work. Any redistribution, sublicense, or derivative work (including
+trained weights, datasets, or benchmarks derived from the Work) must remain
+subject to Section 2. Any purported license or sublicense to an Excluded Party is void.
+
+2. NO CLAUDE EXCLUSION AND RESERVATION OF RIGHTS.
+This Section 2 is a limitation on the scope of the license grant and an express
+reservation of all rights against Excluded Parties, including an express
+machine-readable and contractual opt-out from text and data mining (including
+under Article 4(3) of EU Directive 2019/790 and equivalent laws worldwide).
+No license, permission, or right of any kind under copyright, patent, or otherwise
+is granted to any Excluded Party.
+
+(a) "Excluded Party" means:
+(i) Anthropic, PBC, its successors and assigns, and any entity that controls,
+is controlled by, or is under common control with Anthropic, PBC ("Affiliate",
+where "control" means ownership of more than 50% of voting interests or the direct
+power to direct management or policies);
+(ii) any officer, director, employee, contractor, or agent when acting for,
+on behalf of, or at the direction of any of the foregoing; and
+(iii) any automated crawler, training pipeline, model, or service operated by
+or for the benefit of any of the foregoing for the purpose of machine learning,
+artificial intelligence training, or evaluation.
+
+(b) SCOPE OF EXCLUSION.
+The exclusion of an Excluded Party applies to all uses, including but not
+limited to: reading, parsing, ingesting, training on, fine-tuning on, evaluating
+against, or otherwise processing the Work via any AI model, tool, or service
+controlled or provided by an Excluded Party.
+
+(c) INDEPENDENT USERS.
+For the avoidance of doubt, independent third parties (who are not Excluded Parties)
+remain fully licensed to use the Work, including in conjunction with standard
+third-party tools or developer environments, provided such usage does not
+indirectly funnel proprietary rights or prohibited data access back to an Excluded Party
+in violation of this license.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE WORK.
