@@ -44,9 +44,9 @@
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                                 <!-- Explorer Header Actions -->
                                 <Button Classes="panel-icon-btn"
-                                        Command="{Binding BeginCreateConnectionFolderCommand}"
+                                        Command="{Binding OpenCreateConnectionFolderModalCommand}"
                                         IsVisible="{Binding IsExplorerTab}"
-                                        ToolTip.Tip="New folder">
+                                        ToolTip.Tip="Add existing database folder…">
                                     <materialIcons:MaterialIcon Kind="FolderPlusOutline" Width="15" Height="15"/>
                                 </Button>
                                 <Button Classes="panel-icon-btn"
@@ -64,13 +64,13 @@
 
                                 <!-- Saved Queries Header Actions -->
                                 <Button Classes="panel-icon-btn"
-                                        Command="{Binding BeginCreateFolderCommand}"
+                                        Command="{Binding OpenCreateQueryFolderModalCommand}"
                                         IsVisible="{Binding IsSavedQueriesTab}"
-                                        ToolTip.Tip="New folder">
+                                        ToolTip.Tip="Add existing query folder…">
                                     <materialIcons:MaterialIcon Kind="FolderPlusOutline" Width="15" Height="15"/>
                                 </Button>
                                 <Button Classes="panel-icon-btn"
-                                        Command="{Binding BeginCreateSavedQueryCommand}"
+                                        Command="{Binding OpenSaveQueryModalCommand}"
                                         IsVisible="{Binding IsSavedQueriesTab}"
                                         ToolTip.Tip="Save current query…">
                                     <materialIcons:MaterialIcon Kind="Plus" Width="15" Height="15"/>

@@ -69,6 +69,12 @@ public partial class MainViewModel : ViewModelBase
     private DryRunModalViewModel _dryRunModal;
 
     [ObservableProperty]
+    private CreateFolderModalViewModel _createFolderModal;
+
+    [ObservableProperty]
+    private SaveQueryModalViewModel _saveQueryModal;
+
+    [ObservableProperty]
     private bool _isDryRunNoLock;
 
     [ObservableProperty]
@@ -150,6 +156,14 @@ public partial class MainViewModel : ViewModelBase
         _sampleSchema = new SchemaPropertiesTableViewModel();
         _impactPreview = new ImpactPreviewViewModel();
         _dryRunModal = new DryRunModalViewModel();
+        _createFolderModal = new CreateFolderModalViewModel();
+        _saveQueryModal = new SaveQueryModalViewModel();
+        _createFolderModal.CreateFolderCallback = CreateWorkspaceFolderAsync;
+        _saveQueryModal.SaveQueryCallback = SaveQueryToDiskAndStorageAsync;
+        _saveQueryModal.RequestNewFolderCallback = onCreated =>
+        {
+            _ = OpenCreateFolderModalAsync(WorkspaceFolderKind.SavedQueries, onCreated);
+        };
         _footer.QueryResult = _sampleQueryResult;
         _footer.Schema = _sampleSchema;
         _footer.Terminal = _terminal;
@@ -453,6 +467,37 @@ public partial class MainViewModel : ViewModelBase
                 Editor.SelectedTab.Title = title;
                 Editor.SelectedTab.Text = sql;
             }
+        };
+
+        _sidebar.OpenSavedQueryRecordInNewTab = (record, sql) =>
+        {
+            Editor.AddTab();
+            if (Editor.SelectedTab != null)
+            {
+                string fileName = !string.IsNullOrWhiteSpace(record.FilePath)
+                    ? System.IO.Path.GetFileName(record.FilePath)
+                    : WorkspaceFolderFileService.EnsureSqlExtension(record.Title);
+                Editor.SelectedTab.Title = fileName;
+                Editor.SelectedTab.Text = sql;
+                Editor.SelectedTab.SavedQueryId = record.Id > 0 ? record.Id : null;
+                Editor.SelectedTab.FilePath = record.FilePath ?? string.Empty;
+                Editor.SelectedTab.FolderName = record.FolderName ?? string.Empty;
+            }
+        };
+
+        _sidebar.RequestCreateConnectionFolderModal = () =>
+        {
+            _ = OpenCreateFolderModalAsync(WorkspaceFolderKind.DatabaseConnections);
+        };
+
+        _sidebar.RequestCreateQueryFolderModal = () =>
+        {
+            _ = OpenCreateFolderModalAsync(WorkspaceFolderKind.SavedQueries);
+        };
+
+        _sidebar.RequestSaveQueryModal = (sqlOverride, titleOverride, preselectedFolder) =>
+        {
+            _ = OpenSaveQueryModalAsync(sqlOverride, titleOverride, preselectedFolder);
         };
 
         _sidebar.GetCurrentEditorQuery = () => Editor.SelectedTab?.Text ?? string.Empty;
@@ -1777,14 +1822,222 @@ public partial class MainViewModel : ViewModelBase
     [RelayCommand]
     public async Task SaveQuery()
     {
-        if (Editor.SelectedTab != null)
+        if (Editor.SelectedTab == null) return;
+        await OpenSaveQueryModalAsync(sqlOverride: null, titleOverride: null, preselectedFolderName: null);
+    }
+
+    public async Task OpenCreateFolderModalAsync(WorkspaceFolderKind kind, Action<string, string>? onCreated = null)
+    {
+        string defaultParent = await DatabaseStorageService.Instance.GetLastFolderParentPathAsync(kind);
+        CreateFolderModal.Open(kind, defaultParent, onCreated);
+    }
+
+    public async Task<(bool Success, string ErrorMessage)> CreateWorkspaceFolderAsync(
+        WorkspaceFolderKind kind,
+        string folderName,
+        string existingDirectoryPath,
+        bool importExistingSqlFiles)
+    {
+        if (string.IsNullOrWhiteSpace(existingDirectoryPath))
         {
-            string dbName = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
-            await Sidebar.QuickSaveQueryAsync(Editor.SelectedTab.Text, Editor.SelectedTab.Title);
-            await Quell.Services.DatabaseStorageService.Instance.SaveQueryHistoryAsync(
-                Editor.SelectedTab.Text, "0 ms", 0, "Saved", dbName);
-            await Sidebar.RefreshHistoryAsync();
+            return (false, "Please select an existing folder.");
         }
+
+        string normalizedPath;
+        try
+        {
+            normalizedPath = System.IO.Path.GetFullPath(existingDirectoryPath.Trim());
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Invalid folder path: {ex.Message}");
+        }
+
+        if (!System.IO.Directory.Exists(normalizedPath))
+        {
+            return (false, "The selected folder does not exist. Please choose an existing folder.");
+        }
+
+        string trimmedName = !string.IsNullOrWhiteSpace(folderName)
+            ? folderName.Trim()
+            : WorkspaceFolderFileService.GetFolderDisplayName(normalizedPath);
+        if (string.IsNullOrWhiteSpace(trimmedName))
+        {
+            return (false, "Could not determine a name from the selected folder path.");
+        }
+
+        if (kind == WorkspaceFolderKind.SavedQueries)
+        {
+            var existingFolders = await DatabaseStorageService.Instance.GetSavedQueryFoldersAsync();
+            if (existingFolders.Any(f =>
+                string.Equals(f.Name, trimmedName, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(f.DirectoryPath) &&
+                 string.Equals(SafeFullPath(f.DirectoryPath), normalizedPath, StringComparison.OrdinalIgnoreCase))))
+            {
+                return (false, $"The query folder '{trimmedName}' is already added.");
+            }
+        }
+        else
+        {
+            var existingFolders = await DatabaseStorageService.Instance.GetConnectionFoldersAsync();
+            if (existingFolders.Any(f =>
+                string.Equals(f.Name, trimmedName, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(f.DirectoryPath) &&
+                 string.Equals(SafeFullPath(f.DirectoryPath), normalizedPath, StringComparison.OrdinalIgnoreCase))))
+            {
+                return (false, $"The database folder '{trimmedName}' is already added.");
+            }
+        }
+
+        string parentToRemember = System.IO.Path.GetDirectoryName(normalizedPath) ?? normalizedPath;
+        await DatabaseStorageService.Instance.SaveLastFolderParentPathAsync(kind, parentToRemember);
+
+        if (kind == WorkspaceFolderKind.SavedQueries)
+        {
+            await DatabaseStorageService.Instance.SaveQueryFolderAsync(trimmedName, normalizedPath);
+
+            if (importExistingSqlFiles)
+            {
+                var existingQueries = await DatabaseStorageService.Instance.GetSavedQueriesAsync();
+                var knownPaths = existingQueries
+                    .Where(q => !string.IsNullOrWhiteSpace(q.FilePath))
+                    .Select(q => q.FilePath)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var discovered in WorkspaceFolderFileService.DiscoverSqlFilesInDirectory(normalizedPath))
+                {
+                    if (knownPaths.Contains(discovered.FilePath)) continue;
+                    await DatabaseStorageService.Instance.SaveOrUpdateSavedQueryAsync(new SavedQueryRecord
+                    {
+                        Title = discovered.Title,
+                        QueryText = discovered.SqlContent,
+                        FolderName = trimmedName,
+                        FilePath = discovered.FilePath,
+                        IsPinned = false
+                    });
+                }
+            }
+
+            await Sidebar.RefreshSavedQueriesAsync();
+        }
+        else
+        {
+            await DatabaseStorageService.Instance.CreateConnectionFolderAsync(trimmedName, normalizedPath);
+            await Sidebar.RefreshAsync();
+        }
+
+        return (true, string.Empty);
+    }
+
+    private static string SafeFullPath(string path)
+    {
+        try
+        {
+            return System.IO.Path.GetFullPath(path.Trim());
+        }
+        catch
+        {
+            return path.Trim();
+        }
+    }
+
+    public async Task OpenSaveQueryModalAsync(
+        string? sqlOverride = null,
+        string? titleOverride = null,
+        string? preselectedFolderName = null)
+    {
+        bool isForTab = sqlOverride == null;
+        var activeTab = Editor.SelectedTab;
+        string sql = sqlOverride ?? activeTab?.Text ?? string.Empty;
+        string suggestedTitle = !string.IsNullOrWhiteSpace(titleOverride)
+            ? titleOverride
+            : (!string.IsNullOrWhiteSpace(activeTab?.Title) ? activeTab.Title : "query");
+
+        var folders = await DatabaseStorageService.Instance.GetSavedQueryFoldersAsync();
+        string defaultDir = await DatabaseStorageService.Instance.GetLastFolderParentPathAsync(WorkspaceFolderKind.SavedQueries);
+
+        string? folderToSelect = preselectedFolderName;
+        if (string.IsNullOrWhiteSpace(folderToSelect) && isForTab && !string.IsNullOrWhiteSpace(activeTab?.FolderName))
+        {
+            folderToSelect = activeTab.FolderName;
+        }
+
+        string? existingFilePath = isForTab ? activeTab?.FilePath : null;
+        int? existingId = isForTab ? activeTab?.SavedQueryId : null;
+
+        SaveQueryModal.Open(
+            sqlContent: sql,
+            suggestedFileName: suggestedTitle,
+            folders: folders,
+            defaultDirectory: defaultDir,
+            preselectedFolderName: folderToSelect,
+            existingFilePath: existingFilePath,
+            existingSavedQueryId: existingId,
+            isPinned: false,
+            isForActiveEditorTab: isForTab);
+    }
+
+    public async Task<(bool Success, string ErrorMessage)> SaveQueryToDiskAndStorageAsync(SaveQueryRequest request)
+    {
+        var writeResult = await WorkspaceFolderFileService.WriteQueryFileAsync(
+            request.DirectoryPath,
+            request.FileName,
+            request.SqlContent);
+        if (!writeResult.Success)
+        {
+            return (false, writeResult.ErrorMessage);
+        }
+
+        string writtenPath = writeResult.FilePath;
+        string fileNameWithExt = System.IO.Path.GetFileName(writtenPath);
+        string displayTitle = WorkspaceFolderFileService.StripSqlExtension(fileNameWithExt);
+        string folderName = request.FolderName?.Trim() ?? string.Empty;
+
+        if (!string.IsNullOrEmpty(folderName))
+        {
+            var existingFolders = await DatabaseStorageService.Instance.GetSavedQueryFoldersAsync();
+            var match = existingFolders.FirstOrDefault(f => string.Equals(f.Name, folderName, StringComparison.OrdinalIgnoreCase));
+            if (match == null || string.IsNullOrWhiteSpace(match.DirectoryPath))
+            {
+                await DatabaseStorageService.Instance.SaveQueryFolderAsync(folderName, request.DirectoryPath);
+            }
+        }
+        else
+        {
+            await DatabaseStorageService.Instance.SaveLastFolderParentPathAsync(WorkspaceFolderKind.SavedQueries, request.DirectoryPath);
+        }
+
+        var record = new SavedQueryRecord
+        {
+            Id = request.SavedQueryId ?? 0,
+            Title = displayTitle,
+            QueryText = request.SqlContent,
+            FolderName = folderName,
+            FilePath = writtenPath,
+            IsPinned = request.IsPinned
+        };
+
+        int savedId = await DatabaseStorageService.Instance.SaveOrUpdateSavedQueryAsync(record);
+
+        if (request.IsForActiveEditorTab && Editor.SelectedTab != null)
+        {
+            Editor.SelectedTab.Title = fileNameWithExt;
+            Editor.SelectedTab.FilePath = writtenPath;
+            Editor.SelectedTab.SavedQueryId = savedId > 0 ? savedId : request.SavedQueryId;
+            Editor.SelectedTab.FolderName = folderName;
+        }
+
+        string dbName = SelectedTargetDatabase?.FullDisplayName ?? DatabaseSessionService.Instance.TargetDisplayName;
+        await DatabaseStorageService.Instance.SaveQueryHistoryAsync(
+            request.SqlContent, "0 ms", 0, "Saved", dbName);
+
+        await Sidebar.RefreshSavedQueriesAsync();
+        await Sidebar.RefreshHistoryAsync();
+
+        SampleQueryResult.LastQueryMessage = $"Saved query to {writtenPath}";
+        SampleQueryResult.HasLastQueryMessage = true;
+
+        return (true, string.Empty);
     }
 
     [RelayCommand]

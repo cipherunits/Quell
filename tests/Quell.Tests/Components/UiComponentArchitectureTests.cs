@@ -120,7 +120,7 @@ public sealed class UiComponentArchitectureTests
         var featureModals = Directory.EnumerateFiles(modalsDir, "*ModalComponent.axaml", SearchOption.TopDirectoryOnly)
             .ToList();
 
-        Assert.Equal(11, featureModals.Count);
+        Assert.Equal(13, featureModals.Count);
 
         var violations = new List<string>();
         foreach (var modalPath in featureModals)

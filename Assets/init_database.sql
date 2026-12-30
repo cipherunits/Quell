@@ -29,7 +29,17 @@ CREATE TABLE IF NOT EXISTS Connections (
     Username TEXT,
     Password TEXT DEFAULT '',
     DatabaseType TEXT NOT NULL DEFAULT 'MSSQL',
-    LastConnectedAt TEXT NOT NULL
+    LastConnectedAt TEXT NOT NULL,
+    FolderName TEXT DEFAULT '',
+    ConfigFilePath TEXT DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS ConnectionFolders (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    Name TEXT NOT NULL UNIQUE,
+    IsExpanded INTEGER NOT NULL DEFAULT 1,
+    DirectoryPath TEXT DEFAULT '',
+    CreatedAt TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS QueryHistory (
@@ -46,6 +56,7 @@ CREATE TABLE IF NOT EXISTS SavedQueryFolders (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     Name TEXT NOT NULL UNIQUE,
     IsExpanded INTEGER NOT NULL DEFAULT 1,
+    DirectoryPath TEXT DEFAULT '',
     CreatedAt TEXT NOT NULL
 );
 
@@ -54,6 +65,7 @@ CREATE TABLE IF NOT EXISTS SavedQueries (
     Title TEXT NOT NULL,
     QueryText TEXT NOT NULL,
     FolderName TEXT DEFAULT '',
+    FilePath TEXT DEFAULT '',
     IsPinned INTEGER NOT NULL DEFAULT 0,
     UpdatedAt TEXT NOT NULL
 );

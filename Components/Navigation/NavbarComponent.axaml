@@ -663,7 +663,7 @@
                     <!-- Save Query Button -->
                     <Button Classes="titlebar-action-btn save-query-btn"
                             Command="{Binding $parent[TopLevel].((vm:MainViewModel)DataContext).SaveQueryCommand}"
-                            ToolTip.Tip="Save Query to SQLite Storage (Ctrl+S)">
+                            ToolTip.Tip="Save Query to File &amp; Storage (Ctrl+S)">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <materialIcons:MaterialIcon Kind="ContentSaveOutline" Width="12" Height="12" VerticalAlignment="Center"/>
                             <TextBlock Classes="action-btn-text" Text="Save" FontSize="10" VerticalAlignment="Center"/>

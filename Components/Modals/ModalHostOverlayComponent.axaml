@@ -18,5 +18,7 @@
         <components:ForeignKeyInspectorModalComponent ZIndex="108" DataContext="{Binding SampleQueryResult.ForeignKeyInspectorModal}" />
         <components:UserManagementModalComponent ZIndex="109" DataContext="{Binding UserManagementModal}" />
         <components:DryRunModalComponent ZIndex="110" DataContext="{Binding DryRunModal}" />
+        <components:SaveQueryModalComponent ZIndex="111" DataContext="{Binding SaveQueryModal}" />
+        <components:CreateFolderModalComponent ZIndex="112" DataContext="{Binding CreateFolderModal}" />
     </Panel>
 </UserControl>

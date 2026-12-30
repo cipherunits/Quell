@@ -298,7 +298,7 @@ public sealed class UiComponentRuntimeTests : IDisposable
             var host = new ModalHostOverlayComponent { DataContext = vm };
 
             var panel = Assert.IsType<Panel>(host.Content);
-            Assert.Equal(11, panel.Children.Count);
+            Assert.Equal(13, panel.Children.Count);
 
             // Initially all modals are hidden
             foreach (var child in panel.Children)
@@ -306,7 +306,7 @@ public sealed class UiComponentRuntimeTests : IDisposable
                 Assert.False(child.IsVisible);
             }
 
-            // Opening/closing ALL 11 modals must make both the modal and its inner ModalOverlayComponent
+            // Opening/closing ALL 13 modals must make both the modal and its inner ModalOverlayComponent
             // visible AND materialize real dialog content inside PART_ContentPresenter (never blank/empty).
             var modalOpenActions = new (string Name, Action Open, Action Close, Control ModalControl)[]
             {
@@ -320,7 +320,9 @@ public sealed class UiComponentRuntimeTests : IDisposable
                 ("ImportModal", () => vm.ImportModal.IsOpen = true, () => vm.ImportModal.CloseCommand.Execute(null), panel.Children.OfType<ImportDataModalComponent>().Single()),
                 ("ForeignKeyInspectorModal", () => vm.SampleQueryResult.ForeignKeyInspectorModal.IsOpen = true, () => vm.SampleQueryResult.ForeignKeyInspectorModal.CloseCommand.Execute(null), panel.Children.OfType<ForeignKeyInspectorModalComponent>().Single()),
                 ("UserManagementModal", () => vm.UserManagementModal.IsOpen = true, () => vm.UserManagementModal.CloseCommand.Execute(null), panel.Children.OfType<UserManagementModalComponent>().Single()),
-                ("DryRunModal", () => vm.DryRunModal.IsOpen = true, () => vm.DryRunModal.CancelCommand.Execute(null), panel.Children.OfType<DryRunModalComponent>().Single())
+                ("DryRunModal", () => vm.DryRunModal.IsOpen = true, () => vm.DryRunModal.CancelCommand.Execute(null), panel.Children.OfType<DryRunModalComponent>().Single()),
+                ("SaveQueryModal", () => vm.SaveQueryModal.IsOpen = true, () => vm.SaveQueryModal.CancelCommand.Execute(null), panel.Children.OfType<SaveQueryModalComponent>().Single()),
+                ("CreateFolderModal", () => vm.CreateFolderModal.IsOpen = true, () => vm.CreateFolderModal.CancelCommand.Execute(null), panel.Children.OfType<CreateFolderModalComponent>().Single())
             };
 
             foreach (var (name, open, close, modalControl) in modalOpenActions)

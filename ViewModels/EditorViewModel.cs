@@ -17,6 +17,15 @@ public partial class EditorTabItem : ObservableObject
     [ObservableProperty]
     private string _selectedText = string.Empty;
 
+    [ObservableProperty]
+    private int? _savedQueryId;
+
+    [ObservableProperty]
+    private string _filePath = string.Empty;
+
+    [ObservableProperty]
+    private string _folderName = string.Empty;
+
     private string _rawText = string.Empty;
 
     public TextDocument Document { get; }

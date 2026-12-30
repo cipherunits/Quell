@@ -54,17 +54,26 @@ public partial class SavedQueryFolderViewModel : ObservableObject
     private bool _isExpanded = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDirectoryPath))]
+    [NotifyPropertyChangedFor(nameof(FolderTooltip))]
+    private string _directoryPath = string.Empty;
+
+    [ObservableProperty]
     private bool _isDragOver;
+
+    public bool HasDirectoryPath => !string.IsNullOrWhiteSpace(DirectoryPath);
+    public string FolderTooltip => HasDirectoryPath ? $"{Name}\n{DirectoryPath}" : Name;
 
     public int Count => Items.Count;
     public string CountText => Items.Count.ToString();
 
     public ObservableCollection<SavedQueryItemViewModel> Items { get; } = new();
 
-    public SavedQueryFolderViewModel(string name, bool isExpanded = true)
+    public SavedQueryFolderViewModel(string name, bool isExpanded = true, string directoryPath = "")
     {
         _name = name;
         _isExpanded = isExpanded;
+        _directoryPath = directoryPath ?? string.Empty;
     }
 
     [RelayCommand]

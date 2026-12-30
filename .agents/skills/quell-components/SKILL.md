@@ -56,7 +56,7 @@ Use native `Button` controls with shared style classes (`quell-btn-primary`, `cl
 ### 2.4 Modals & Dialogs (`Components/Modals/`)
 | Component | DataContext / API | Use Case |
 | :--- | :--- | :--- |
-| `ModalOverlayComponent` | StyledProperties: `IsOpen`, `CloseCommand`, `CloseOnBackdropClick`, `DialogMaxWidth`, `DialogMaxHeight`, `DialogMargin`, `DialogVerticalAlignment`, `UseSurfaceBackground`, `ModalContent` | Universal responsive modal backdrop, card chrome & GPU entrance wrapper used by all 11 modals |
+| `ModalOverlayComponent` | StyledProperties: `IsOpen`, `CloseCommand`, `CloseOnBackdropClick`, `DialogMaxWidth`, `DialogMaxHeight`, `DialogMargin`, `DialogVerticalAlignment`, `UseSurfaceBackground`, `ModalContent` | Universal responsive modal backdrop, card chrome & GPU entrance wrapper used by all 13 modals |
 | `ModalHostOverlayComponent` | `MainViewModel` | Single top-level modal host shared by `MainWindow` and `MainView` |
 | `ConnectDatabaseModalComponent` | `ConnectDatabaseModalViewModel` | Database connection configuration & live test dialog (`ZIndex="100"`) |
 | `ConfirmActionModalComponent` | `ConfirmActionModalViewModel` | Destructive action confirmation dialog (`ZIndex="101"`) |
@@ -69,6 +69,8 @@ Use native `Button` controls with shared style classes (`quell-btn-primary`, `cl
 | `ForeignKeyInspectorModalComponent` | `ForeignKeyInspectorModalViewModel` (`SampleQueryResult.ForeignKeyInspectorModal`) | Quick foreign-key referenced record inspector (`ZIndex="108"`) |
 | `UserManagementModalComponent` | `UserManagementModalViewModel` | Multi-engine user, role, and permission management modal (`ZIndex="109"`), composed with `UserIdentityTabComponent`, `UserPermissionsTabComponent`, and `UserSqlPreviewTabComponent` |
 | `DryRunModalComponent` | `DryRunModalViewModel` | Safe & isolated Blast-Radius Dry Run pre-flight dialog (`ZIndex="110"`) |
+| `SaveQueryModalComponent` | `SaveQueryModalViewModel` | Save query filename, folder selector, and disk directory dialog (`ZIndex="111"`) |
+| `CreateFolderModalComponent` | `CreateFolderModalViewModel` | Unified query & database folder creation dialog with disk location picker (`ZIndex="112"`) |
 
 ### 2.5 Settings Sub-Components (`Components/Settings/`)
 All bind to `SettingsModalViewModel` inside `SettingsModalComponent`:

@@ -1,0 +1,225 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Quell.ViewModels"
+             xmlns:components="using:Quell.Components"
+             xmlns:i="using:Avalonia.Xaml.Interactivity"
+             xmlns:b="using:Quell.Behaviors"
+             xmlns:ui="using:FluentAvalonia.UI.Controls"
+             xmlns:materialIcons="clr-namespace:Material.Icons.Avalonia;assembly=Material.Icons.Avalonia"
+             mc:Ignorable="d" d:DesignWidth="1000" d:DesignHeight="700"
+             x:Class="Quell.Components.SaveQueryModalComponent"
+             x:DataType="vm:SaveQueryModalViewModel"
+             IsVisible="{Binding IsOpen}">
+
+    <!-- Save Query Filename, Folder & Disk Location Modal -->
+    <components:ModalOverlayComponent IsOpen="{Binding IsOpen}"
+                                      CloseCommand="{Binding CancelCommand}"
+                                      DialogMaxWidth="500"
+                                      DialogMargin="14"
+                                      DialogVerticalAlignment="Center">
+        <Grid RowDefinitions="Auto, *, Auto">
+
+            <!-- 1. Header -->
+            <Border Grid.Row="0" Classes="quell-modal-header">
+                <Grid ColumnDefinitions="Auto, *, Auto">
+                    <Border Grid.Column="0"
+                            Background="{DynamicResource AppAccentBrush}"
+                            CornerRadius="7"
+                            Width="30"
+                            Height="30"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center">
+                        <materialIcons:MaterialIcon Kind="ContentSaveOutline"
+                                                    Width="16" Height="16"
+                                                    Foreground="{DynamicResource AppPrimaryButtonForegroundBrush}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"/>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="Save Query"
+                                   Foreground="{DynamicResource AppTextPrimaryBrush}"
+                                   FontSize="13"
+                                   FontWeight="Bold"/>
+                        <TextBlock Text="Choose a file name, folder, and location for this SQL file"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"
+                                   FontSize="11"
+                                   Margin="0,2,0,0"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="2"
+                            Classes="classic-menu-btn"
+                            Command="{Binding CancelCommand}"
+                            Padding="6,2"
+                            MinHeight="22"
+                            ToolTip.Tip="Close (Esc)">
+                        <ui:FASymbolIcon Symbol="Dismiss" FontSize="10"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- 2. Form Body -->
+            <StackPanel Grid.Row="1" Margin="20,16" Spacing="12">
+                <!-- Query File Name -->
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Query File Name"
+                               FontSize="11"
+                               FontWeight="Medium"
+                               Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <Grid ColumnDefinitions="*, 6, Auto">
+                        <TextBox x:Name="FileNameTextBox"
+                                 Grid.Column="0"
+                                 Text="{Binding FileName, Mode=TwoWay}"
+                                 PlaceholderText="e.g. active_users_report"
+                                 Height="32"
+                                 FontSize="12"
+                                 CornerRadius="6"
+                                 Padding="8,5"
+                                 KeyDown="OnInputKeyDown"/>
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource AppSurfaceBrush}"
+                                BorderBrush="{DynamicResource AppBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10,0"
+                                Height="32"
+                                VerticalAlignment="Center">
+                            <TextBlock Text=".sql"
+                                       FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource AppTextMutedBrush}"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Folder Selector + Inline New Folder Trigger -->
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Folder"
+                               FontSize="11"
+                               FontWeight="Medium"
+                               Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <Grid ColumnDefinitions="*, 8, Auto">
+                        <ComboBox Grid.Column="0"
+                                  ItemsSource="{Binding AvailableFolders}"
+                                  SelectedItem="{Binding SelectedFolderOption, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch"
+                                  Height="32"
+                                  CornerRadius="6"
+                                  FontSize="12">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SaveQueryFolderOption">
+                                    <TextBlock Text="{Binding DisplayName}"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="2"
+                                Classes="classic-tool-btn"
+                                Height="32"
+                                Padding="10,0"
+                                Command="{Binding NewFolderCommand}"
+                                ToolTip.Tip="Select an existing folder on disk">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="13" Height="13" VerticalAlignment="Center"/>
+                                <TextBlock Text="Add Folder" FontSize="11.5" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Save Location -->
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Save Location"
+                               FontSize="11"
+                               FontWeight="Medium"
+                               Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+                    <Grid ColumnDefinitions="*, 8, Auto">
+                        <TextBox Grid.Column="0"
+                                 Text="{Binding DirectoryPath, Mode=TwoWay}"
+                                 PlaceholderText="Select directory path…"
+                                 Height="32"
+                                 FontSize="12"
+                                 CornerRadius="6"
+                                 Padding="8,5"
+                                 KeyDown="OnInputKeyDown"/>
+                        <Button Grid.Column="2"
+                                Classes="classic-tool-btn"
+                                Content="Browse…"
+                                Height="32"
+                                Padding="12,0"
+                                Command="{Binding BrowseDirectoryCommand}"
+                                CommandParameter="{Binding $parent[TopLevel]}"/>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Full File Path Preview -->
+                <Border Background="{DynamicResource AppSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,8">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="FULL FILE PATH"
+                                   FontSize="9.5"
+                                   FontWeight="SemiBold"
+                                   LetterSpacing="0.8"
+                                   Foreground="{DynamicResource AppTextMutedBrush}"/>
+                        <TextBlock Text="{Binding FullFilePathPreview}"
+                                   FontFamily="{DynamicResource AppFontFamilyMonospace}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource AppTextSecondaryBrush}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Pin to Saved Queries -->
+                <CheckBox IsChecked="{Binding IsPinned, Mode=TwoWay}"
+                          Content="Pin to Saved Queries"
+                          FontSize="11.5"
+                          Foreground="{DynamicResource AppTextSecondaryBrush}"/>
+
+                <!-- Inline Validation Error -->
+                <Border IsVisible="{Binding HasValidationError}"
+                        Background="{DynamicResource AppDangerMutedBrush}"
+                        BorderBrush="{DynamicResource AppDangerBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="10,7">
+                    <TextBlock Text="{Binding ValidationError}"
+                               Foreground="{DynamicResource AppDangerForegroundBrush}"
+                               FontSize="11.5"
+                               TextWrapping="Wrap"/>
+                </Border>
+            </StackPanel>
+
+            <!-- 3. Footer -->
+            <Border Grid.Row="2" Classes="quell-modal-footer">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button Classes="classic-tool-btn"
+                            Content="Cancel"
+                            Command="{Binding CancelCommand}"/>
+
+                    <Button Classes="quell-btn-primary"
+                            Padding="16,6"
+                            IsEnabled="{Binding CanSave}"
+                            Command="{Binding ConfirmCommand}">
+                        <i:Interaction.Behaviors>
+                            <b:GpuButtonPressBehavior PressScale="0.94"/>
+                        </i:Interaction.Behaviors>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <materialIcons:MaterialIcon Kind="ContentSaveOutline"
+                                                        Width="13" Height="13"
+                                                        Foreground="{DynamicResource AppPrimaryButtonForegroundBrush}"
+                                                        VerticalAlignment="Center"/>
+                            <TextBlock Text="Save Query" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </components:ModalOverlayComponent>
+</UserControl>

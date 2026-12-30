@@ -39,23 +39,39 @@ public partial class ConnectionFolderTreeNode : SidebarTreeNodeBase
     public string Name { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDirectoryPath))]
+    [NotifyPropertyChangedFor(nameof(FolderTooltip))]
+    private string _directoryPath = string.Empty;
+
+    [ObservableProperty]
     private bool _isDragOver;
+
+    public bool HasDirectoryPath => !string.IsNullOrWhiteSpace(DirectoryPath);
+    public string FolderTooltip => HasDirectoryPath ? $"{Name}\n{DirectoryPath}" : Name;
 
     public string CountText => Children.Count.ToString();
 
     public Func<ConnectionFolderTreeNode, Task>? DeleteFolderAction { get; set; }
+    public Action<ConnectionFolderTreeNode>? OpenFolderLocationAction { get; set; }
 
-    public ConnectionFolderTreeNode(string name, bool isExpanded = true)
+    public ConnectionFolderTreeNode(string name, bool isExpanded = true, string directoryPath = "")
     {
         Name = name;
         Title = name;
         IsExpanded = isExpanded;
+        DirectoryPath = directoryPath ?? string.Empty;
     }
 
     public void RefreshCount() => OnPropertyChanged(nameof(CountText));
 
     [RelayCommand]
     public void ToggleExpand() => IsExpanded = !IsExpanded;
+
+    [RelayCommand]
+    public void OpenFolderLocation()
+    {
+        OpenFolderLocationAction?.Invoke(this);
+    }
 
     [RelayCommand]
     public async Task DeleteFolderAsync()

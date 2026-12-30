@@ -101,9 +101,18 @@
                         <Border Classes="sidebar-row-item"
                                 Classes.drag-over="{Binding IsDragOver}"
                                 DragDrop.AllowDrop="True"
+                                ToolTip.Tip="{Binding FolderTooltip}"
                                 Padding="6,0">
                             <Border.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="Open Folder Location"
+                                              Command="{Binding OpenFolderLocationCommand}"
+                                              IsVisible="{Binding HasDirectoryPath}">
+                                        <MenuItem.Icon>
+                                            <materialIcons:MaterialIcon Kind="FolderOpenOutline" Width="12" Height="12" Foreground="{DynamicResource AppAccentBrush}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator IsVisible="{Binding HasDirectoryPath}"/>
                                     <MenuItem Header="Delete Folder (Keep Databases)"
                                               Command="{Binding DeleteFolderCommand}">
                                         <MenuItem.Icon>

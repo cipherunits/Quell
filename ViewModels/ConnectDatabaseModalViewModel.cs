@@ -436,6 +436,26 @@ public partial class ConnectDatabaseModalViewModel : ViewModelBase
             // Reload saved connections
             await LoadSavedConnectionsAsync();
 
+            // Keep disk descriptor file in sync if this connection belongs to a folder with a disk location
+            if (connId > 0)
+            {
+                var updatedRecord = SavedConnections.FirstOrDefault(c => c.Id == connId);
+                if (updatedRecord != null && !string.IsNullOrWhiteSpace(updatedRecord.FolderName))
+                {
+                    var folders = await DatabaseStorageService.Instance.GetConnectionFoldersAsync();
+                    var folder = folders.FirstOrDefault(f => string.Equals(f.Name, updatedRecord.FolderName, StringComparison.OrdinalIgnoreCase));
+                    if (folder != null && !string.IsNullOrWhiteSpace(folder.DirectoryPath))
+                    {
+                        string newPath = await WorkspaceFolderFileService.MoveConnectionFileAsync(
+                            updatedRecord.ConfigFilePath,
+                            folder.DirectoryPath,
+                            updatedRecord);
+                        updatedRecord.ConfigFilePath = newPath;
+                        await DatabaseStorageService.Instance.UpdateConnectionConfigFilePathAsync(connId, newPath);
+                    }
+                }
+            }
+
             config = config with { Id = connId };
 
             // 2. Establish live session with the selected provider

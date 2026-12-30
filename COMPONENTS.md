@@ -47,6 +47,8 @@ Components/
 │   ├── DatabaseDiagramModalComponent.axaml       # Interactive pan/zoom ER diagram modal (+ DiagramSurfaceControl.cs)
 │   ├── SettingsModalComponent.axaml              # Composed preferences & customization dialog
 │   ├── UpdateModalComponent.axaml                # 3-step software update modal (Available -> Downloading -> Ready)
+│   ├── SaveQueryModalComponent.axaml             # Save query filename, folder & disk location modal
+│   ├── CreateFolderModalComponent.axaml          # Unified create folder modal (query & database folders with disk path)
 │   ├── UserManagementModalComponent.axaml        # Multi-engine database user, role & permission manager modal
 │   ├── UserIdentityTabComponent.axaml            # User Management tab: identity, target databases & access presets
 │   ├── UserPermissionsTabComponent.axaml         # User Management tab: granular privileges, engine roles & table matrix
@@ -238,7 +240,7 @@ var tableControl = new QueryResultTableComponent { DataContext = tableVm };
 * **Files:**
   * [ModalOverlayComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalOverlayComponent.axaml) | [ModalOverlayComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalOverlayComponent.axaml.cs)
   * [ModalHostOverlayComponent.axaml](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalHostOverlayComponent.axaml) | [ModalHostOverlayComponent.axaml.cs](file:///c:/Users/ehsan/Desktop/Quell/Components/Modals/ModalHostOverlayComponent.axaml.cs)
-* **Description:** Universal responsive modal backdrop, dialog card chrome (`modal-dialog-card`), backdrop dismissal, and GPU-gated entrance motion shared by all 11 feature modals. `ModalHostOverlayComponent` registers all top-level modals once for both `MainWindow` and `MainView`.
+* **Description:** Universal responsive modal backdrop, dialog card chrome (`modal-dialog-card`), backdrop dismissal, and GPU-gated entrance motion shared by all 13 feature modals. `ModalHostOverlayComponent` registers all top-level modals once for both `MainWindow` and `MainView`.
 
 #### Styled Properties (`ModalOverlayComponent`):
 * `IsOpen` (`bool`): Controls modal visibility and backdrop.

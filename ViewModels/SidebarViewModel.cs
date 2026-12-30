@@ -317,9 +317,13 @@ public partial class SidebarViewModel : ViewModelBase
     public Action<string>? InsertQueryToEditor { get; set; }
     public Func<string, Task>? ExecuteQueryInEditor { get; set; }
     public Action<string, string>? OpenQueryInNewTab { get; set; }
+    public Action<SavedQueryRecord, string>? OpenSavedQueryRecordInNewTab { get; set; }
     public Func<string>? GetCurrentEditorQuery { get; set; }
     public Func<string>? GetCurrentEditorTitle { get; set; }
     public Action? OpenConnectModal { get; set; }
+    public Action? RequestCreateConnectionFolderModal { get; set; }
+    public Action? RequestCreateQueryFolderModal { get; set; }
+    public Action<string?, string?, string?>? RequestSaveQueryModal { get; set; }
     public Action<ConnectionRecord>? RequestActivateConnection { get; set; }
     public Action<ConnectionRecord>? RequestEditConnection { get; set; }
     public Func<string, Task>? ViewTableStructureCallback { get; set; }
@@ -445,9 +449,10 @@ public partial class SidebarViewModel : ViewModelBase
             foreach (var f in _connectionFolders)
             {
                 bool isExp = prevFolderExpanded.TryGetValue(f.Name, out var exp) ? exp : f.IsExpanded;
-                var fn = new ConnectionFolderTreeNode(f.Name, isExp)
+                var fn = new ConnectionFolderTreeNode(f.Name, isExp, f.DirectoryPath)
                 {
-                    DeleteFolderAction = DeleteConnectionFolderAsync
+                    DeleteFolderAction = DeleteConnectionFolderAsync,
+                    OpenFolderLocationAction = node => WorkspaceFolderFileService.OpenInFileExplorer(node.DirectoryPath)
                 };
                 folderNodes[f.Name] = fn;
                 FilteredDatabaseNodes.Add(fn);
@@ -465,9 +470,11 @@ public partial class SidebarViewModel : ViewModelBase
                     if (!folderNodes.TryGetValue(fName, out var fn))
                     {
                         bool isExp = prevFolderExpanded.TryGetValue(fName, out var exp) ? exp : true;
-                        fn = new ConnectionFolderTreeNode(fName, isExp)
+                        var folderRec = _connectionFolders.FirstOrDefault(cf => string.Equals(cf.Name, fName, StringComparison.OrdinalIgnoreCase));
+                        fn = new ConnectionFolderTreeNode(fName, isExp, folderRec?.DirectoryPath ?? string.Empty)
                         {
-                            DeleteFolderAction = DeleteConnectionFolderAsync
+                            DeleteFolderAction = DeleteConnectionFolderAsync,
+                            OpenFolderLocationAction = n => WorkspaceFolderFileService.OpenInFileExplorer(n.DirectoryPath)
                         };
                         folderNodes[fName] = fn;
                         FilteredDatabaseNodes.Add(fn);
@@ -517,9 +524,11 @@ public partial class SidebarViewModel : ViewModelBase
                 {
                     if (!folderNodes.TryGetValue(fName, out var fn))
                     {
-                        fn = new ConnectionFolderTreeNode(fName, isExpanded: true)
+                        var folderRec = _connectionFolders.FirstOrDefault(cf => string.Equals(cf.Name, fName, StringComparison.OrdinalIgnoreCase));
+                        fn = new ConnectionFolderTreeNode(fName, isExpanded: true, folderRec?.DirectoryPath ?? string.Empty)
                         {
-                            DeleteFolderAction = DeleteConnectionFolderAsync
+                            DeleteFolderAction = DeleteConnectionFolderAsync,
+                            OpenFolderLocationAction = n => WorkspaceFolderFileService.OpenInFileExplorer(n.DirectoryPath)
                         };
                         folderNodes[fName] = fn;
                         FilteredDatabaseNodes.Add(fn);
@@ -536,6 +545,65 @@ public partial class SidebarViewModel : ViewModelBase
         }
 
         StatusText = $"{totalMatchingTables} matching item(s)";
+    }
+
+    [RelayCommand]
+    public void OpenCreateConnectionFolderModal()
+    {
+        if (RequestCreateConnectionFolderModal != null)
+        {
+            RequestCreateConnectionFolderModal.Invoke();
+        }
+        else
+        {
+            BeginCreateConnectionFolder();
+        }
+    }
+
+    [RelayCommand]
+    public void OpenCreateQueryFolderModal()
+    {
+        if (RequestCreateQueryFolderModal != null)
+        {
+            RequestCreateQueryFolderModal.Invoke();
+        }
+        else
+        {
+            BeginCreateFolder();
+        }
+    }
+
+    [RelayCommand]
+    public void OpenSaveQueryModal()
+    {
+        if (RequestSaveQueryModal != null)
+        {
+            RequestSaveQueryModal.Invoke(null, null, null);
+        }
+        else
+        {
+            BeginCreateSavedQuery();
+        }
+    }
+
+    [RelayCommand]
+    public void SaveActiveQueryToFolder(SavedQueryFolderViewModel? folder)
+    {
+        if (RequestSaveQueryModal != null)
+        {
+            RequestSaveQueryModal.Invoke(null, null, folder?.Name);
+        }
+        else
+        {
+            BeginCreateSavedQuery();
+            NewSavedQueryFolder = folder?.Name ?? string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    public void OpenSavedQueryFolderLocation(SavedQueryFolderViewModel? folder)
+    {
+        WorkspaceFolderFileService.OpenInFileExplorer(folder?.DirectoryPath);
     }
 
     [RelayCommand]
@@ -577,7 +645,30 @@ public partial class SidebarViewModel : ViewModelBase
 
     public async Task MoveConnectionToFolderAsync(int connectionId, string targetFolder)
     {
-        await DatabaseStorageService.Instance.MoveConnectionToFolderAsync(connectionId, targetFolder);
+        string trimmedFolder = targetFolder?.Trim() ?? string.Empty;
+        await DatabaseStorageService.Instance.MoveConnectionToFolderAsync(connectionId, trimmedFolder);
+
+        var connRecord = SavedConnections.FirstOrDefault(c => c.Id == connectionId)
+            ?? await DatabaseStorageService.Instance.GetConnectionByIdAsync(connectionId);
+
+        if (connRecord != null)
+        {
+            connRecord.FolderName = trimmedFolder;
+            var folderRecord = _connectionFolders.FirstOrDefault(f =>
+                string.Equals(f.Name, trimmedFolder, StringComparison.OrdinalIgnoreCase));
+            string targetDir = folderRecord?.DirectoryPath ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(targetDir) || !string.IsNullOrWhiteSpace(connRecord.ConfigFilePath))
+            {
+                string updatedPath = await WorkspaceFolderFileService.MoveConnectionFileAsync(
+                    connRecord.ConfigFilePath,
+                    targetDir,
+                    connRecord);
+                connRecord.ConfigFilePath = updatedPath;
+                await DatabaseStorageService.Instance.UpdateConnectionConfigFilePathAsync(connectionId, updatedPath);
+            }
+        }
+
         await RefreshAsync();
     }
 
@@ -1491,6 +1582,12 @@ public partial class SidebarViewModel : ViewModelBase
     {
         if (entry == null || string.IsNullOrWhiteSpace(entry.QueryText)) return;
         string suggestedTitle = SuggestQueryTitle(entry.QueryText);
+        if (RequestSaveQueryModal != null)
+        {
+            RequestSaveQueryModal.Invoke(entry.QueryText, suggestedTitle, null);
+            return;
+        }
+
         await DatabaseStorageService.Instance.SaveOrUpdateSavedQueryAsync(new SavedQueryRecord
         {
             Title = suggestedTitle,
@@ -1588,7 +1685,8 @@ public partial class SidebarViewModel : ViewModelBase
             }
 
             bool isExp = expandedMap.TryGetValue(folderName, out var prev) ? prev : true;
-            var folderVm = new SavedQueryFolderViewModel(folderName, isExp);
+            var folderRec = _allFolderRecords.FirstOrDefault(f => string.Equals(f.Name, folderName, StringComparison.OrdinalIgnoreCase));
+            var folderVm = new SavedQueryFolderViewModel(folderName, isExp, folderRec?.DirectoryPath ?? string.Empty);
             foreach (var q in folderQueries)
             {
                 folderVm.Items.Add(new SavedQueryItemViewModel(q));
@@ -1722,25 +1820,34 @@ public partial class SidebarViewModel : ViewModelBase
     [RelayCommand]
     public void OpenSavedQueryInNewTab(SavedQueryItemViewModel? item)
     {
-        if (item == null || string.IsNullOrWhiteSpace(item.QueryText)) return;
-        if (OpenQueryInNewTab != null)
+        if (item == null) return;
+        string sql = WorkspaceFolderFileService.ReadQueryFileIfExists(item.Record.FilePath, item.QueryText);
+        if (string.IsNullOrWhiteSpace(sql)) return;
+
+        if (OpenSavedQueryRecordInNewTab != null)
         {
-            OpenQueryInNewTab.Invoke($"{item.Title}.sql", item.QueryText);
+            OpenSavedQueryRecordInNewTab.Invoke(item.Record, sql);
+        }
+        else if (OpenQueryInNewTab != null)
+        {
+            OpenQueryInNewTab.Invoke($"{item.Title}.sql", sql);
         }
         else
         {
-            InsertQueryToEditor?.Invoke(item.QueryText);
+            InsertQueryToEditor?.Invoke(sql);
         }
     }
 
     [RelayCommand]
     public async Task RunSavedQueryAsync(SavedQueryItemViewModel? item)
     {
-        if (item == null || string.IsNullOrWhiteSpace(item.QueryText)) return;
-        InsertQueryToEditor?.Invoke(item.QueryText);
+        if (item == null) return;
+        string sql = await WorkspaceFolderFileService.ReadQueryFileIfExistsAsync(item.Record.FilePath, item.QueryText);
+        if (string.IsNullOrWhiteSpace(sql)) return;
+        InsertQueryToEditor?.Invoke(sql);
         if (ExecuteQueryInEditor != null)
         {
-            await ExecuteQueryInEditor.Invoke(item.QueryText);
+            await ExecuteQueryInEditor.Invoke(sql);
         }
     }
 
@@ -1764,9 +1871,19 @@ public partial class SidebarViewModel : ViewModelBase
     {
         if (item == null) return;
         item.IsRenaming = false;
-        if (!string.IsNullOrWhiteSpace(item.EditingTitle) && item.EditingTitle.Trim() != item.Title)
+        string newTitle = item.EditingTitle?.Trim() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(newTitle) && newTitle != item.Title)
         {
-            await DatabaseStorageService.Instance.RenameSavedQueryAsync(item.Id, item.EditingTitle.Trim());
+            await DatabaseStorageService.Instance.RenameSavedQueryAsync(item.Id, newTitle);
+            if (!string.IsNullOrWhiteSpace(item.Record.FilePath))
+            {
+                string updatedPath = WorkspaceFolderFileService.RenameQueryFile(item.Record.FilePath, newTitle);
+                if (!string.IsNullOrWhiteSpace(updatedPath) && updatedPath != item.Record.FilePath)
+                {
+                    item.Record.FilePath = updatedPath;
+                    await DatabaseStorageService.Instance.UpdateSavedQueryFilePathAsync(item.Id, updatedPath);
+                }
+            }
             await RefreshSavedQueriesAsync();
         }
     }
@@ -1797,7 +1914,26 @@ public partial class SidebarViewModel : ViewModelBase
 
     public async Task MoveSavedQueryToFolderAsync(int queryId, string targetFolderName)
     {
-        await DatabaseStorageService.Instance.MoveSavedQueryToFolderAsync(queryId, targetFolderName);
+        string trimmedFolder = targetFolderName?.Trim() ?? string.Empty;
+        await DatabaseStorageService.Instance.MoveSavedQueryToFolderAsync(queryId, trimmedFolder);
+
+        var queryRecord = _allSavedQueryRecords.FirstOrDefault(q => q.Id == queryId);
+        var folderRecord = _allFolderRecords.FirstOrDefault(f =>
+            string.Equals(f.Name, trimmedFolder, StringComparison.OrdinalIgnoreCase));
+        if (queryRecord != null && folderRecord != null && !string.IsNullOrWhiteSpace(folderRecord.DirectoryPath))
+        {
+            string updatedPath = await WorkspaceFolderFileService.MoveQueryFileAsync(
+                queryRecord.FilePath,
+                folderRecord.DirectoryPath,
+                queryRecord.Title,
+                queryRecord.QueryText);
+            if (!string.IsNullOrWhiteSpace(updatedPath))
+            {
+                queryRecord.FilePath = updatedPath;
+                await DatabaseStorageService.Instance.UpdateSavedQueryFilePathAsync(queryId, updatedPath);
+            }
+        }
+
         await RefreshSavedQueriesAsync();
     }
 

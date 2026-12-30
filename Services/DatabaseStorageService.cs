@@ -22,6 +22,7 @@ public class ConnectionRecord
     public DatabaseType DatabaseType { get; set; } = DatabaseType.MSSQL;
     public string LastConnectedAt { get; set; } = string.Empty;
     public string FolderName { get; set; } = string.Empty;
+    public string ConfigFilePath { get; set; } = string.Empty;
 
     public string DisplayTitle => DatabaseType == DatabaseType.SQLite
         ? (string.IsNullOrWhiteSpace(DatabaseName) || DatabaseName == "main" || DatabaseName == "master"
@@ -47,6 +48,7 @@ public class ConnectionRecord
         DatabaseType = DatabaseType,
         LastConnectedAt = LastConnectedAt,
         FolderName = FolderName,
+        ConfigFilePath = ConfigFilePath,
         IsActive = IsActive
     };
 }
@@ -56,6 +58,7 @@ public class ConnectionFolderRecord
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public bool IsExpanded { get; set; } = true;
+    public string DirectoryPath { get; set; } = string.Empty;
     public string CreatedAt { get; set; } = string.Empty;
 }
 
@@ -76,6 +79,7 @@ public class SavedQueryRecord
     public string Title { get; set; } = string.Empty;
     public string QueryText { get; set; } = string.Empty;
     public string FolderName { get; set; } = string.Empty;
+    public string FilePath { get; set; } = string.Empty;
     public bool IsPinned { get; set; }
     public string UpdatedAt { get; set; } = string.Empty;
 }
@@ -85,6 +89,7 @@ public class SavedQueryFolderRecord
     public int Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public bool IsExpanded { get; set; } = true;
+    public string DirectoryPath { get; set; } = string.Empty;
     public string CreatedAt { get; set; } = string.Empty;
 }
 
@@ -544,8 +549,21 @@ public class DatabaseStorageService
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
                         Name TEXT NOT NULL UNIQUE,
                         IsExpanded INTEGER NOT NULL DEFAULT 1,
+                        DirectoryPath TEXT DEFAULT '',
                         CreatedAt TEXT NOT NULL
                     );");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync("ALTER TABLE SavedQueryFolders ADD COLUMN DirectoryPath TEXT DEFAULT '';");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync("ALTER TABLE SavedQueries ADD COLUMN FilePath TEXT DEFAULT '';");
             }
             catch { }
 
@@ -557,13 +575,26 @@ public class DatabaseStorageService
 
             try
             {
+                await connection.ExecuteAsync("ALTER TABLE Connections ADD COLUMN ConfigFilePath TEXT DEFAULT '';");
+            }
+            catch { }
+
+            try
+            {
                 await connection.ExecuteAsync(@"
                     CREATE TABLE IF NOT EXISTS ConnectionFolders (
                         Id INTEGER PRIMARY KEY AUTOINCREMENT,
                         Name TEXT NOT NULL UNIQUE,
                         IsExpanded INTEGER NOT NULL DEFAULT 1,
+                        DirectoryPath TEXT DEFAULT '',
                         CreatedAt TEXT NOT NULL
                     );");
+            }
+            catch { }
+
+            try
+            {
+                await connection.ExecuteAsync("ALTER TABLE ConnectionFolders ADD COLUMN DirectoryPath TEXT DEFAULT '';");
             }
             catch { }
 
@@ -779,7 +810,16 @@ public class DatabaseStorageService
                 Username TEXT,
                 Password TEXT DEFAULT '',
                 DatabaseType TEXT NOT NULL DEFAULT 'MSSQL',
-                LastConnectedAt TEXT NOT NULL
+                LastConnectedAt TEXT NOT NULL,
+                FolderName TEXT DEFAULT '',
+                ConfigFilePath TEXT DEFAULT ''
+            );
+            CREATE TABLE IF NOT EXISTS ConnectionFolders (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name TEXT NOT NULL UNIQUE,
+                IsExpanded INTEGER NOT NULL DEFAULT 1,
+                DirectoryPath TEXT DEFAULT '',
+                CreatedAt TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS QueryHistory (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -789,10 +829,20 @@ public class DatabaseStorageService
                 RowCount INTEGER NOT NULL,
                 Status TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS SavedQueryFolders (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name TEXT NOT NULL UNIQUE,
+                IsExpanded INTEGER NOT NULL DEFAULT 1,
+                DirectoryPath TEXT DEFAULT '',
+                CreatedAt TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS SavedQueries (
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Title TEXT NOT NULL,
                 QueryText TEXT NOT NULL,
+                FolderName TEXT DEFAULT '',
+                FilePath TEXT DEFAULT '',
+                IsPinned INTEGER NOT NULL DEFAULT 0,
                 UpdatedAt TEXT NOT NULL
             );
             CREATE TABLE IF NOT EXISTS QueryResults (
@@ -1168,7 +1218,7 @@ public class DatabaseStorageService
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync().ConfigureAwait(false);
 
-            const string sql = "SELECT Id, Name, IsExpanded, CreatedAt FROM SavedQueryFolders ORDER BY Name ASC;";
+            const string sql = "SELECT Id, Name, IsExpanded, COALESCE(DirectoryPath, '') AS DirectoryPath, CreatedAt FROM SavedQueryFolders ORDER BY Name ASC;";
             return (await connection.QueryAsync<SavedQueryFolderRecord>(sql).ConfigureAwait(false)).ToList();
         }
         catch (Exception ex)
@@ -1178,7 +1228,7 @@ public class DatabaseStorageService
         }
     }
 
-    public async Task SaveQueryFolderAsync(string name)
+    public async Task SaveQueryFolderAsync(string name, string directoryPath = "")
     {
         if (string.IsNullOrWhiteSpace(name)) return;
         try
@@ -1188,9 +1238,15 @@ public class DatabaseStorageService
             await connection.OpenAsync().ConfigureAwait(false);
 
             const string sql = @"
-                INSERT OR IGNORE INTO SavedQueryFolders (Name, IsExpanded, CreatedAt)
-                VALUES (@name, 1, datetime('now'));";
-            await connection.ExecuteAsync(sql, new { name = name.Trim() }).ConfigureAwait(false);
+                INSERT INTO SavedQueryFolders (Name, IsExpanded, DirectoryPath, CreatedAt)
+                VALUES (@name, 1, @directoryPath, datetime('now'))
+                ON CONFLICT(Name) DO UPDATE SET
+                    DirectoryPath = CASE WHEN @directoryPath != '' THEN @directoryPath ELSE DirectoryPath END;";
+            await connection.ExecuteAsync(sql, new
+            {
+                name = name.Trim(),
+                directoryPath = directoryPath?.Trim() ?? string.Empty
+            }).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -1241,7 +1297,7 @@ public class DatabaseStorageService
             await connection.OpenAsync().ConfigureAwait(false);
 
             const string sql = @"
-                SELECT Id, Title, QueryText, COALESCE(FolderName, '') AS FolderName, IsPinned, UpdatedAt
+                SELECT Id, Title, QueryText, COALESCE(FolderName, '') AS FolderName, COALESCE(FilePath, '') AS FilePath, IsPinned, UpdatedAt
                 FROM SavedQueries
                 ORDER BY Title ASC;";
             return (await connection.QueryAsync<SavedQueryRecord>(sql).ConfigureAwait(false)).ToList();
@@ -1262,12 +1318,14 @@ public class DatabaseStorageService
             await connection.OpenAsync().ConfigureAwait(false);
 
             string normalizedFolder = record.FolderName?.Trim() ?? string.Empty;
+            string normalizedFilePath = record.FilePath?.Trim() ?? string.Empty;
             record.FolderName = normalizedFolder;
+            record.FilePath = normalizedFilePath;
 
             if (!string.IsNullOrEmpty(normalizedFolder))
             {
                 await connection.ExecuteAsync(
-                    "INSERT OR IGNORE INTO SavedQueryFolders (Name, IsExpanded, CreatedAt) VALUES (@name, 1, datetime('now'));",
+                    "INSERT OR IGNORE INTO SavedQueryFolders (Name, IsExpanded, DirectoryPath, CreatedAt) VALUES (@name, 1, '', datetime('now'));",
                     new { name = normalizedFolder }).ConfigureAwait(false);
             }
 
@@ -1275,7 +1333,7 @@ public class DatabaseStorageService
             {
                 const string updateSql = @"
                     UPDATE SavedQueries
-                    SET Title = @Title, QueryText = @QueryText, FolderName = @FolderName, IsPinned = @IsPinned, UpdatedAt = datetime('now')
+                    SET Title = @Title, QueryText = @QueryText, FolderName = @FolderName, FilePath = @FilePath, IsPinned = @IsPinned, UpdatedAt = datetime('now')
                     WHERE Id = @Id;";
                 await connection.ExecuteAsync(updateSql, new
                 {
@@ -1283,6 +1341,7 @@ public class DatabaseStorageService
                     record.Title,
                     record.QueryText,
                     FolderName = normalizedFolder,
+                    FilePath = normalizedFilePath,
                     IsPinned = record.IsPinned ? 1 : 0
                 }).ConfigureAwait(false);
                 return record.Id;
@@ -1290,14 +1349,15 @@ public class DatabaseStorageService
             else
             {
                 const string insertSql = @"
-                    INSERT INTO SavedQueries (Title, QueryText, FolderName, IsPinned, UpdatedAt)
-                    VALUES (@Title, @QueryText, @FolderName, @IsPinned, datetime('now'));
+                    INSERT INTO SavedQueries (Title, QueryText, FolderName, FilePath, IsPinned, UpdatedAt)
+                    VALUES (@Title, @QueryText, @FolderName, @FilePath, @IsPinned, datetime('now'));
                     SELECT last_insert_rowid();";
                 int id = await connection.ExecuteScalarAsync<int>(insertSql, new
                 {
                     record.Title,
                     record.QueryText,
                     FolderName = normalizedFolder,
+                    FilePath = normalizedFilePath,
                     IsPinned = record.IsPinned ? 1 : 0
                 }).ConfigureAwait(false);
                 record.Id = id;
@@ -1308,6 +1368,24 @@ public class DatabaseStorageService
         {
             Console.WriteLine($"[DatabaseStorageService] SaveOrUpdateSavedQueryAsync error: {ex.Message}");
             return 0;
+        }
+    }
+
+    public async Task UpdateSavedQueryFilePathAsync(int id, string filePath)
+    {
+        if (id <= 0) return;
+        try
+        {
+            await InitializeAsync().ConfigureAwait(false);
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync().ConfigureAwait(false);
+            await connection.ExecuteAsync(
+                "UPDATE SavedQueries SET FilePath = @filePath, UpdatedAt = datetime('now') WHERE Id = @id;",
+                new { id, filePath = filePath?.Trim() ?? string.Empty }).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] UpdateSavedQueryFilePathAsync error: {ex.Message}");
         }
     }
 
@@ -1568,7 +1646,8 @@ public class DatabaseStorageService
                 SELECT Id, Server, Port, DatabaseName, AuthType, COALESCE(Username, '') AS Username, 
                        COALESCE(Password, '') AS Password,
                        COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt,
-                       COALESCE(FolderName, '') AS FolderName
+                       COALESCE(FolderName, '') AS FolderName,
+                       COALESCE(ConfigFilePath, '') AS ConfigFilePath
                 FROM Connections 
                 WHERE Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%'
                 ORDER BY LastConnectedAt DESC, Id DESC 
@@ -1600,7 +1679,8 @@ public class DatabaseStorageService
                 SELECT Id, Server, Port, DatabaseName, AuthType, COALESCE(Username, '') AS Username, 
                        COALESCE(Password, '') AS Password,
                        COALESCE(DatabaseType, 'MSSQL') AS DatabaseType, LastConnectedAt,
-                       COALESCE(FolderName, '') AS FolderName
+                       COALESCE(FolderName, '') AS FolderName,
+                       COALESCE(ConfigFilePath, '') AS ConfigFilePath
                 FROM Connections 
                 WHERE Id = @id AND Server NOT LIKE '%quell%' AND DatabaseName NOT LIKE '%quell%' AND Server NOT LIKE '%fdb_studio%' AND DatabaseName NOT LIKE '%fdb_studio%';";
 
@@ -1620,7 +1700,7 @@ public class DatabaseStorageService
             await InitializeAsync();
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
-            const string sql = "SELECT Id, Name, IsExpanded, CreatedAt FROM ConnectionFolders ORDER BY Name ASC;";
+            const string sql = "SELECT Id, Name, IsExpanded, COALESCE(DirectoryPath, '') AS DirectoryPath, CreatedAt FROM ConnectionFolders ORDER BY Name ASC;";
             return (await connection.QueryAsync<ConnectionFolderRecord>(sql).ConfigureAwait(false)).ToList();
         }
         catch (Exception ex)
@@ -1630,7 +1710,7 @@ public class DatabaseStorageService
         }
     }
 
-    public async Task CreateConnectionFolderAsync(string name)
+    public async Task CreateConnectionFolderAsync(string name, string directoryPath = "")
     {
         if (string.IsNullOrWhiteSpace(name)) return;
         try
@@ -1639,13 +1719,41 @@ public class DatabaseStorageService
             await using var connection = new SqliteConnection(_connectionString);
             await connection.OpenAsync();
             await connection.ExecuteAsync(@"
-                INSERT OR IGNORE INTO ConnectionFolders (Name, IsExpanded, CreatedAt)
-                VALUES (@name, 1, datetime('now'));",
-                new { name = name.Trim() });
+                INSERT INTO ConnectionFolders (Name, IsExpanded, DirectoryPath, CreatedAt)
+                VALUES (@name, 1, @directoryPath, datetime('now'))
+                ON CONFLICT(Name) DO UPDATE SET
+                    DirectoryPath = CASE WHEN @directoryPath != '' THEN @directoryPath ELSE DirectoryPath END;",
+                new
+                {
+                    name = name.Trim(),
+                    directoryPath = directoryPath?.Trim() ?? string.Empty
+                });
         }
         catch (Exception ex)
         {
             Console.WriteLine($"[DatabaseStorageService] CreateConnectionFolderAsync error: {ex.Message}");
+        }
+    }
+
+    public async Task UpdateConnectionConfigFilePathAsync(int connectionId, string configFilePath)
+    {
+        if (connectionId <= 0) return;
+        try
+        {
+            await InitializeAsync();
+            await using var connection = new SqliteConnection(_connectionString);
+            await connection.OpenAsync();
+            await connection.ExecuteAsync(
+                "UPDATE Connections SET ConfigFilePath = @configFilePath WHERE Id = @id;",
+                new { id = connectionId, configFilePath = configFilePath?.Trim() ?? string.Empty });
+            lock (_connsLock)
+            {
+                _cachedRecentConnections = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[DatabaseStorageService] UpdateConnectionConfigFilePathAsync error: {ex.Message}");
         }
     }
 
@@ -2236,5 +2344,25 @@ public class DatabaseStorageService
     public async Task SaveSuppressDryRunSuggestionAsync(bool suppress)
     {
         await SaveSettingAsync("SuppressDryRunSuggestion", suppress ? "true" : "false");
+    }
+
+    public async Task<string> GetLastFolderParentPathAsync(WorkspaceFolderKind kind)
+    {
+        string key = kind == WorkspaceFolderKind.SavedQueries
+            ? "LastQueryFolderParentPath"
+            : "LastConnectionFolderParentPath";
+        string saved = await GetSettingAsync(key, string.Empty).ConfigureAwait(false);
+        return string.IsNullOrWhiteSpace(saved)
+            ? WorkspaceFolderFileService.GetDefaultRootDirectory(kind)
+            : saved;
+    }
+
+    public async Task SaveLastFolderParentPathAsync(WorkspaceFolderKind kind, string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        string key = kind == WorkspaceFolderKind.SavedQueries
+            ? "LastQueryFolderParentPath"
+            : "LastConnectionFolderParentPath";
+        await SaveSettingAsync(key, path.Trim()).ConfigureAwait(false);
     }
 }
